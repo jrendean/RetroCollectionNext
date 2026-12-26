@@ -51,7 +51,7 @@ public static class CatalogImport
                 await req.Body.CopyToAsync(Stream.Null,ctx.RequestAborted);
                 req.Body.Position=0;
                 return await Restore(req.Body,db,store,ctx.RequestAborted);
-            }catch(Exception ex) when(ex is InvalidDataException or JsonException or EndOfStreamException or SqlException){
+            }catch(Exception ex) when(ex is InvalidOperationException or InvalidDataException or JsonException or EndOfStreamException or SqlException){
                 return Results.BadRequest("The ZIP is incomplete, damaged or incompatible. Choose an intact RetroCollection export.");
             }catch(RequestFailedException){
                 return Results.Conflict("Could not save the photos. Check Azurite and use a fresh sandbox if files remain.");
@@ -60,7 +60,7 @@ public static class CatalogImport
     }
 
     private sealed record Snapshot(DateTime ExportedUtc,Draft[] Drafts,Movement[] Movements,
-        ResearchRun[] ResearchRuns,CatalogExport.CatalogVersion[] CatalogVersions);
+        ResearchRun[] ResearchRuns,CatalogExport.CatalogVersion[] CatalogVersions,SharedModel[]? SharedModels=null);
     private sealed record Photo(string Name,string ContentType,long ContentLength,string? Sha256=null);
 
     private static async Task<T> Read<T>(ZipArchiveEntry entry,int limit,CancellationToken cancel)
@@ -81,7 +81,14 @@ public static class CatalogImport
     private static void Validate(Snapshot data,Photo[] files,ZipArchive archive)
     {
         Check(data.ExportedUtc!=default && data.CatalogVersions.All(v=>v!=null) &&
-            data.CatalogVersions.Select(v=>v.Version).Order().ToArray() is [2,3] or [2,3,4]);
+            data.CatalogVersions.Select(v=>v.Version).Order().ToArray() is [1] or [2,3] or [2,3,4]);
+        Check(data.CatalogVersions.Length>1 || data.SharedModels!=null);
+        var models=new Dictionary<Guid,SharedModel>();
+        foreach(var model in data.SharedModels??[]){
+            Check(model!=null && model.Id!=Guid.Empty && models.TryAdd(model.Id,model) &&
+                model.ItemType is {Length:<=80} && model.Definition!=null && Details.Parse(model.Definition) is { } spec &&
+                spec.Valid() && !string.IsNullOrWhiteSpace(spec.Model) && SharedModel.Matches(model,model.ItemType,spec));
+        }
         var paths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         long total=0;
         foreach(var file in files){
@@ -99,9 +106,17 @@ public static class CatalogImport
                 item.CreatedUtc!=default && item.Collection!=null && item.ItemType!=null && item.Location!=null &&
                 item.Notes!=null && item.Photos is {Length:<=500} && item.Slot is null or {Length:<=64} &&
                 item.Details!=null && Details.Parse(item.Details) is { Specs:not null } details && details.Valid());
+            Check(Lifecycle.States.Contains(item.Ownership) &&
+                (item.ModelId==null || models.TryGetValue(item.ModelId.Value,out var shared) &&
+                    SharedModel.Matches(shared,item.ItemType,Details.Parse(item.Details))));
             var names=item.PhotoFiles();
             Check(names.Length<=8 && names.All(n=>!n.Contains('/') && Capture.Formats.ContainsKey(Path.GetExtension(n)) &&
                 available.Contains($"{item.RequestId:N}/{n}")));
+        }
+        var byId=data.Drafts.ToDictionary(i=>i.Id);
+        foreach(var item in data.Drafts.Where(i=>i.ParentId!=null)){
+            Check(byId.TryGetValue(item.ParentId!.Value,out var host)&&host.Ownership==item.Ownership &&
+                host.TrashedUtc==item.TrashedUtc);
         }
         // Reject cycles without recursively walking an untrusted tree.
         var complete=new HashSet<int>();
@@ -130,17 +145,17 @@ public static class CatalogImport
         Validate(data,files,archive);
 
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,cancel);
-        if(await db.Drafts.AnyAsync(cancel)||await db.Movements.AnyAsync(cancel)||await db.ResearchRuns.AnyAsync(cancel))
+        if(await db.Drafts.IgnoreQueryFilters().AnyAsync(cancel)||await db.SharedModels.AnyAsync(cancel)||await db.Movements.AnyAsync(cancel)||await db.ResearchRuns.AnyAsync(cancel))
             return Results.Conflict("This sandbox already has records. Start a fresh sandbox to import.");
         await foreach(var _ in store.Originals.GetBlobsAsync(cancellationToken:cancel))
             return Results.Conflict("This sandbox already has photos. Start a fresh sandbox to import.");
 
         // Bind the parsed values to a fixed command. Never execute restore.sql or use paths from the ZIP on disk.
         const string sql="DELETE FROM dbo.CatalogVersions;\n"+CatalogExport.InsertRows;
+        if(data.CatalogVersions.Length>1)
+            data=data with { CatalogVersions=[new CatalogExport.CatalogVersion(1,DateTime.UtcNow)] };
         var param=new SqlParameter("@catalog",SqlDbType.NVarChar,-1){Value=JsonSerializer.Serialize(data)};
         await db.Database.ExecuteSqlRawAsync(sql,[param],cancel);
-        if(data.CatalogVersions.Length==2)
-            await db.Database.ExecuteSqlRawAsync("INSERT dbo.CatalogVersions(Version) VALUES(4)",cancel);
 
         var created=new List<(string Name,ETag Tag)>();
         try{

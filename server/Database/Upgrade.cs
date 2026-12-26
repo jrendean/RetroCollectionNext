@@ -22,6 +22,12 @@ internal static class Upgrade
             IF OBJECT_ID('dbo.Drafts') IS NULL THROW 51001, 'Unexpected catalog schema.', 1;
             """);
         await db.Database.ExecuteSqlRawAsync(VersionsTable);
+        // A current EF-created catalog already has the baseline. Published pilot catalogs
+        // can still be opened and upgraded in place, including nonempty local volumes.
+        if(await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM dbo.CatalogVersions WHERE Version=1 AND COL_LENGTH('dbo.Drafts','Ownership') IS NOT NULL").SingleAsync()==1){
+            await transaction.CommitAsync();
+            return;
+        }
         await db.Database.ExecuteSqlRawAsync("""
             IF NOT EXISTS(SELECT 1 FROM dbo.CatalogVersions WHERE Version=2)
             BEGIN
@@ -90,6 +96,26 @@ internal static class Upgrade
               IF COL_LENGTH('dbo.ResearchRuns','AppliedUtc') IS NULL ALTER TABLE dbo.ResearchRuns ADD AppliedUtc datetime2(7) NULL;
               INSERT dbo.CatalogVersions(Version) VALUES(4);
             END
+            """);
+        await db.Database.ExecuteSqlRawAsync("""
+            IF OBJECT_ID('dbo.SharedModels') IS NULL CREATE TABLE dbo.SharedModels (
+                Id uniqueidentifier NOT NULL PRIMARY KEY, ItemType nvarchar(80) NOT NULL,
+                Definition nvarchar(max) NOT NULL, Revision rowversion NOT NULL);
+            IF COL_LENGTH('dbo.Drafts','ModelId') IS NULL BEGIN
+                ALTER TABLE dbo.Drafts ADD ModelId uniqueidentifier NULL REFERENCES dbo.SharedModels(Id);
+                EXEC(N'CREATE INDEX IX_Drafts_ModelId ON dbo.Drafts(ModelId)');
+            END
+            IF COL_LENGTH('dbo.Drafts','Ownership') IS NULL BEGIN
+                ALTER TABLE dbo.Drafts ADD Ownership nvarchar(12) NOT NULL DEFAULT N'Owned' WITH VALUES,
+                    StatusDate date NULL, TrashedUtc datetime2(7) NULL;
+            END
+            """);
+        await db.Database.ExecuteSqlRawAsync("""
+            IF OBJECT_ID('dbo.CK_Ownership') IS NULL
+              ALTER TABLE dbo.Drafts WITH CHECK ADD CONSTRAINT CK_Ownership CHECK(Ownership IN ('Owned','Loaned','Sold','Retired'));
+            DELETE FROM dbo.CatalogVersions WHERE Version IN (2,3,4);
+            IF NOT EXISTS(SELECT 1 FROM dbo.CatalogVersions WHERE Version=1)
+              INSERT dbo.CatalogVersions(Version) VALUES(1);
             """);
         await transaction.CommitAsync();
     }

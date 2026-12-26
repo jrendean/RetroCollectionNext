@@ -1,9 +1,10 @@
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Layers,Boxes,Menu,Search,Plus,Camera,ChevronRight,ArrowLeft,Trash2,LogOut,MapPin,RefreshCw,Package,ArrowRight,X,Library,Download,Upload} from 'lucide-react'
+import {ItemActions,Records} from './Records'
 import {ImportBackup} from './ImportBackup'
 import {request} from './media'
-import {type Item,isComponent,change,endpoint,nameOf,whereabouts} from './catalog'
+import {active,type SharedModel,type Item,isComponent,change,endpoint,nameOf,whereabouts} from './catalog'
 import {groupsOf,newItem} from './groups'
 import {Collections,InventoryList} from './Collections'
 import {EditItem} from './EditItem'
@@ -13,12 +14,14 @@ import './collections.css'
 import './forms.css'
 import {DraftContext,canLeave,type DraftState} from './navigation'
 
-type Screen='loading'|'home'|'inventory'|'add'|'detail'|'edit'|'photos'|'build'
+type Screen='loading'|'home'|'inventory'|'add'|'archive'|'models'|'detail'|'edit'|'photos'|'build'
 
 function App(){
  const [screen,setScreen]=useState<Screen>('loading')
  const [source,returnTo]=useState<Screen>('home')
- const [items,setItems]=useState<Item[]>([])
+ const [allRows,setItems]=useState<Item[]>([])
+ const [models,setModels]=useState<SharedModel[]>([])
+ const items=allRows.filter(active)
  const [record,setRecord]=useState<Item>()
  const [group,choose]=useState('')
  const [term,search]=useState('')
@@ -33,16 +36,14 @@ function App(){
  const [canExport,setCanExport]=useState(false)
  const restore=useRef<HTMLDialogElement>(null)
  const backup=useRef<HTMLDialogElement>(null)
- const [deleting,confirmDelete]=useState(false)
  const [adding,create]=useState<Item>()
  const ref=useRef<HTMLInputElement>(null)
- const panel=useRef<HTMLDialogElement>(null)
  const connected=screen!=='loading'
  const draft=useRef<DraftState>({dirty:false,saving:false})
  const [sequence,newDraft]=useState(0)
  const leave=()=>!busy&&canLeave(draft.current)
  const filters=groupsOf(items)
- const backLabel=source==='inventory'?group||'Inventory':'Collections'
+ const backLabel=source==='archive'?'Archive & trash':source==='models'?'Shared models':source==='inventory'?group||'Inventory':'Collections'
  function go(next:Screen,message=''){
    toggle(false);find(false);report('');notify(message);setScreen(next)
    if(next!=='inventory')window.scrollTo(0,0)
@@ -56,7 +57,7 @@ function App(){
    choose(collection);if(reset)search('');go('inventory');window.scrollTo(0,0)
  }
  function open(d:Item,note=''){
-   if(screen==='home'||screen==='inventory')returnTo(screen)
+   if(screen==='home'||screen==='inventory'||screen==='archive'||screen==='models')returnTo(screen)
    setRecord(d);show(0);go('detail',note)
  }
  function add(c:string){
@@ -64,6 +65,15 @@ function App(){
    newDraft(n=>n+1)
    returnTo(screen==='inventory'?'inventory':'home')
    create(newItem(c));go('add')
+ }
+ function copy(model:SharedModel){
+   if(!leave())return
+   const sample=allRows.find(d=>d.modelId===model.id)
+   const blank=newItem(sample?.collection??'')
+   newDraft(n=>n+1)
+   returnTo('models')
+   create({...blank,modelId:model.id,itemType:model.itemType,details:{...blank.details,...model.details}})
+   go('add')
  }
  function build(){
    if(!leave())return
@@ -75,12 +85,14 @@ function App(){
  async function refresh(initial=false){
    setBusy(true);report('')
    try {
-     const [mode,list]=await Promise.all([request('access'),request('items')])
+     const [mode,list,past,library]=await Promise.all([request('access'),request('items'),request('archive'),request('models')])
      const access=await mode.json()
      setLocal(access.local)
      setSandbox(access.sandbox??'')
      setCanExport(access.canExport===true)
-     setItems(await list.json())
+     const rows:Item[]=[...await list.json(),...await past.json()]
+     setItems(rows);setModels(await library.json())
+     setRecord(previous=>previous&&rows.find(d=>d.id===previous.id))
      if(initial)go('home')
    }catch(e){
      fail(e)
@@ -109,16 +121,6 @@ function App(){
      commit(d,'Photos saved');show(Math.min(i,Math.max(0,d.photos.length-1)))
    }catch(e){fail(e)}finally{setBusy(false)}
  }
- async function erase(d:Item){
-   if(busy)return
-   setBusy(true);report('')
-   try{
-     await change(d,'',{},'DELETE')
-     setItems(list=>list.filter(x=>x.id!==d.id));setRecord(undefined)
-     go(source,'Item deleted')
-   }catch(e){fail(e)}
-   finally{setBusy(false);panel.current?.close();confirmDelete(false)}
- }
  async function logout(){
     try{await request('logout',{method:'POST'});draft.current.dirty=false;window.location.replace('https://login.microsoftonline.com/common/oauth2/v2.0/logout')}catch(e){fail(e)}
  }
@@ -127,8 +129,8 @@ function App(){
    search(value)
    if(screen!=='inventory'){choose('');setScreen('inventory');notify('');toggle(false)}
  }
+ const editable=record&&active(record)
  const props={items,open:(d:Item)=>open(d),view,add}
- const linked=record&&(record.parentId||items.some(d=>d.parentId===record.id))
  const showSearch=mobile||!!term
  return <DraftContext.Provider value={draft}>
  <header className="mast">
@@ -157,7 +159,10 @@ function App(){
          <button onClick={build}><Package/>Create system</button>
          <small>Collections</small>
          {filters.map(c=><button key={c} onClick={()=>view(c)}>{c}<ChevronRight/></button>)}
-         <hr/><button onClick={()=>{toggle(false);void refresh()}}><RefreshCw/>Refresh catalog</button>
+         <hr/>
+         <button onClick={()=>{if(leave()){go('models');void refresh()}}}><Library/>Shared models</button>
+         <button onClick={()=>{if(leave()){go('archive');void refresh()}}}><Trash2/>Archive &amp; trash</button>
+         <button onClick={()=>{toggle(false);void refresh()}}><RefreshCw/>Refresh catalog</button>
          {canExport&&<button onClick={()=>{toggle(false);backup.current?.showModal()}}><Download/>Export catalog</button>}
          {local&&canExport&&<button onClick={()=>{if(leave()){toggle(false);restore.current?.showModal()}}}><Upload/>Import backup</button>}
          {!local&&<button onClick={()=>{if(leave())void logout()}}><LogOut/>Sign out</button>}
@@ -168,7 +173,7 @@ function App(){
  </header>
  <main>
   {sandbox&&<p className="sandbox">Local sandbox <strong>{sandbox}</strong> · Changes stay on this PC</p>}
-  {local&&canExport&&<ImportBackup modal={restore} sandbox={sandbox} empty={items.length===0}
+  {local&&canExport&&<ImportBackup modal={restore} sandbox={sandbox} empty={allRows.length===0}
     complete={message=>{search('');choose('');go('home',message);void refresh()}}/>}
   <dialog ref={backup} className="export-dialog" aria-labelledby="export-title">
    <h2 id="export-title">Export catalog</h2>
@@ -182,17 +187,18 @@ function App(){
   {error&&<p role="alert">{error} <button onClick={()=>{if(!leave())return;void refresh(true)}} disabled={busy}>Reload</button></p>}
   {notice&&<p role="status" className="notice">{notice}</p>}
   {screen==='loading'&&!error&&<p>Connecting to your catalog…</p>}
+  {(screen==='archive'||screen==='models')&&<Records key={screen} items={allRows} models={models} open={props.open} library={screen==='models'} add={copy}/>}
   {screen==='home'&&<Collections {...props}/>}
   {screen==='inventory'&&<InventoryList {...props} term={term} group={group} clear={()=>search('')} view={g=>view(g,false)}
     refresh={()=>void refresh()} build={build}/>}
   {screen==='build'&&<Build key={sequence} items={items} initial={group} done={d=>{commit(d,'System created');void refresh()}} cancel={()=>{if(leave())back()}}/>}
   {screen==='add'&&adding&&<>
     <div className="page-title"><h1>Add item</h1></div>
-    <EditItem key={sequence} item={adding} items={items} lock={setBusy} saved={d=>commit(d,'Item added')} cancel={()=>{if(leave()){create(undefined);back()}}}/>
+    <EditItem models={models} key={sequence} item={adding} items={items} lock={setBusy} saved={d=>{commit(d,'Item added');if(d.modelId||record?.modelId)void refresh()}} cancel={()=>{if(leave()){create(undefined);back()}}}/>
   </>}
   {screen==='edit'&&record&&<>
     <div className="page-title"><h1>Edit item</h1><small>{record.id}</small></div>
-    <EditItem item={record} items={items} lock={setBusy} cancel={()=>{if(leave())go('detail')}} saved={d=>commit(d,'Details saved')}/>
+    <EditItem models={models} item={record} items={items} lock={setBusy} cancel={()=>{if(leave())go('detail')}} saved={d=>{commit(d,'Details saved');if(d.modelId||record?.modelId)void refresh()}}/>
   </>}
   {screen==='photos'&&record&&<div className="box edit-shots">
     <EditPhotos item={record} initial={index} busy={busy} save={savePhotos} cancel={()=>{if(leave())go('detail')}}/>
@@ -203,7 +209,7 @@ function App(){
     <div className="layout">
      <section className="sheet">
       <div className="heading"><h2>Photos ({record.photos.length})</h2>
-       <button className="secondary" onClick={()=>go('photos')}><Camera/>{record.photos.length?'Edit photos':'Add photos'}</button>
+       {editable&&<button className="secondary" onClick={()=>go('photos')}><Camera/>{record.photos.length?'Edit photos':'Add photos'}</button>}
       </div>
       {record.photos.length?<Gallery photos={record.photos} index={index} select={show}/>:<p>No photos yet.</p>}
      </section>
@@ -212,7 +218,7 @@ function App(){
       <h1>{nameOf(record)}</h1>
       <div className="row">{!isComponent(record.collection)&&<span className="flag">{record.details.condition}</span>}<small>Qty {record.details.quantity}</small></div>
       {whereabouts(record,items)&&<p><MapPin/>{whereabouts(record,items)}</p>}
-      <button className="primary" onClick={()=>go('edit')}>Edit details</button>
+      {editable&&<button className="primary" onClick={()=>go('edit')}>Edit details</button>}
           <dl>{Object.entries({Manufacturer:record.details.manufacturer,Model:record.details.model,'Part number':record.details.partNumber,
             Revision:record.details.revision,Serial:record.details.serial,...record.details.specs}).filter(([,v])=>!!v)
             .map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
@@ -222,18 +228,13 @@ function App(){
             <a href={url} target="_blank" rel="noreferrer">{url}</a></p>)}</>}
 
 
-      <button className="danger" onClick={()=>{confirmDelete(true);panel.current?.showModal()}}><Trash2/>Delete item</button>
-      <dialog className="confirm-delete" ref={panel} onClose={()=>confirmDelete(false)} onCancel={e=>{if(busy)e.preventDefault()}}>
-       {deleting&&<>
-        <h2>Delete {nameOf(record)}?</h2>
-        <p>{linked?'Detach this item and any installed parts before deleting.':'This permanently removes '+record.id+', its history and '+record.photos.length+' photos from your inventory.'}</p>
-        <div className="row"><button disabled={busy} onClick={()=>panel.current?.close()}>Cancel</button>
-         {!linked&&<button className="danger" disabled={busy} onClick={()=>void erase(record)}>{busy?'Deleting…':'Confirm deletion'}</button>}</div>
-       </>}
-      </dialog>
+
      </section>
     </div>
-    <Workshop key={record.id+record.version} item={record} items={items} open={props.open}
+    <ItemActions key={'actions'+record.id+record.version} item={record} models={models} items={allRows} open={props.open}
+      busy={busy} lock={setBusy} edit={()=>go('edit')}
+      finish={(d,msg)=>{update(d);setRecord(d);go('detail',msg);void refresh()}}/>
+    <Workshop readOnly={!editable} key={record.id+record.version} item={record} items={editable?items:allRows} open={props.open}
       changed={d=>{update(d);if(d.id===record.id)setRecord(d);void refresh()}}/>
   </>}
  </main>

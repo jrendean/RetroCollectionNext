@@ -22,13 +22,15 @@ public static class CatalogExport
             return Results.StatusCode(403);
         var cancel=context.RequestAborted;
         var now=DateTime.UtcNow;
+        List<SharedModel> models;
         List<Draft> drafts;
         List<Movement> movements;
         List<ResearchRun> research;
         List<CatalogVersion> versions;
         // Release SQL locks before spending time transferring the images.
         await using(var transaction=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,cancel)){
-            drafts=await db.Drafts.AsNoTracking().OrderBy(i=>i.Id).ToListAsync(cancel);
+            models=await db.SharedModels.AsNoTracking().OrderBy(m=>m.Id).ToListAsync(cancel);
+            drafts=await db.Drafts.IgnoreQueryFilters().AsNoTracking().OrderBy(i=>i.Id).ToListAsync(cancel);
             movements=await db.Movements.AsNoTracking().OrderBy(m=>m.Id).ToListAsync(cancel);
             research=await db.ResearchRuns.AsNoTracking().OrderBy(r=>r.Id).ToListAsync(cancel);
             versions=await db.Database.SqlQueryRaw<CatalogVersion>(
@@ -48,7 +50,7 @@ public static class CatalogExport
             return Results.Conflict("A saved photo is missing. Check photo storage before exporting.");
 
         var json=JsonSerializer.Serialize(new {
-            ExportedUtc=now,Drafts=drafts,Movements=movements,ResearchRuns=research,CatalogVersions=versions
+            ExportedUtc=now,SharedModels=models,Drafts=drafts,Movements=movements,ResearchRuns=research,CatalogVersions=versions
         });
         var schema=db.Database.GenerateCreateScript();
         context.Response.Headers.CacheControl="private, no-store";
@@ -98,7 +100,7 @@ public static class CatalogExport
             await Text("photos.json",JsonSerializer.Serialize(manifest));
             await Text("README.txt",$"""
                 Private catalog backup, UTC {now:O}
-                {drafts.Count} inventory and draft rows, {movements.Count} history rows, {research.Count} research rows,
+                {drafts.Count} saved rows including archived and trashed items, {movements.Count} history rows, {research.Count} research rows,
                 {versions.Count} catalog versions and {files.Count} original photos.
                 This ZIP is unencrypted. Protect the extracted files, notes and original photo metadata.
 
@@ -165,15 +167,20 @@ public static class CatalogExport
               SELECT [Version],AppliedUtc FROM OPENJSON(@catalog,'$.CatalogVersions')
               WITH ([Version] int, AppliedUtc datetime2(7));
 
+            INSERT dbo.SharedModels (Id,ItemType,Definition)
+              SELECT Id,ItemType,Definition FROM OPENJSON(@catalog,'$.SharedModels')
+              WITH (Id uniqueidentifier, ItemType nvarchar(80), Definition nvarchar(max));
+
             -- Restore all installations together. SQL generates new rowversions.
             SET IDENTITY_INSERT dbo.Drafts ON;
-            INSERT dbo.Drafts (Id,RequestId,CreatedUtc,Collection,ItemType,Location,Notes,Photos,InInventory,Details,ParentId,Slot,CreatedBy,ModifiedBy,ModifiedUtc)
-              SELECT Id,RequestId,CreatedUtc,Collection,ItemType,Location,Notes,Photos,InInventory,Details,ParentId,Slot,CreatedBy,ModifiedBy,ModifiedUtc
+            INSERT dbo.Drafts (Id,RequestId,CreatedUtc,Collection,ItemType,Location,Notes,Photos,InInventory,Details,ParentId,Slot,CreatedBy,ModifiedBy,ModifiedUtc,ModelId,Ownership,StatusDate,TrashedUtc)
+              SELECT Id,RequestId,CreatedUtc,Collection,ItemType,Location,Notes,Photos,InInventory,Details,ParentId,Slot,CreatedBy,ModifiedBy,ModifiedUtc,ModelId,Ownership,StatusDate,TrashedUtc
               FROM OPENJSON(@catalog,'$.Drafts') WITH (
                 Id int, RequestId uniqueidentifier, CreatedUtc datetime2(7), Collection nvarchar(max),
                 ItemType nvarchar(max), Location nvarchar(max), Notes nvarchar(max), Photos nvarchar(max),
                 InInventory bit, Details nvarchar(max), ParentId int, Slot nvarchar(64),
-                CreatedBy nvarchar(128), ModifiedBy nvarchar(128), ModifiedUtc datetime2(7)
+                CreatedBy nvarchar(128), ModifiedBy nvarchar(128), ModifiedUtc datetime2(7),
+                ModelId uniqueidentifier, Ownership nvarchar(12), StatusDate date, TrashedUtc datetime2(7)
               );
             SET IDENTITY_INSERT dbo.Drafts OFF;
 

@@ -4,7 +4,10 @@ export type Profile={
   title:string; manufacturer:string; model:string; partNumber:string; revision:string; serial:string
   condition:string; description:string; sources:string; quantity:number; specs:Record<string,string>
 }
+export type SharedModel={id:string;itemType:string;version:string;copies:number;details:Profile}
+export type Ownership='Owned'|'Loaned'|'Sold'|'Retired'
 export type Item={
+  modelId?:string|null;ownership?:Ownership;statusDate?:string|null;trashedUtc?:string|null
   id:string; collection:string; createdUtc:string; photos:string[]; photoVersion:string; inInventory:boolean
   itemType:string; location:string; notes:string; details:Profile; version:string; parentId:string|null;slot:string|null
 }
@@ -47,6 +50,10 @@ Object.assign(attributes,{
  Software:['Platform','Publisher','Version','Media','Release year','Language']
 })
 export const nameOf=(d:Item)=>d.details.title||[d.details.manufacturer,d.details.model].filter(Boolean).join(' ')||d.itemType||'Unidentified item'
+export function modelName(m:SharedModel){
+ return [m.details.manufacturer,m.details.model,m.details.revision,m.details.partNumber].filter(Boolean).join(' · ')
+}
+export const active=(i:Item)=>!i.trashedUtc&&(!i.ownership||i.ownership==='Owned')
 export const endpoint=(d:Item)=>'items/'+d.id
 
 export async function change<T>(d:Item,path:string,body:unknown,method='POST'):Promise<T>{

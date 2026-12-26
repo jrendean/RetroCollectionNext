@@ -1,17 +1,17 @@
 import {useDraft} from './navigation'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {Check,BookOpen,Plus,Trash2,Search} from 'lucide-react'
-import {attributes,conditions,change,isComponent,nameOf,type Item,type Profile} from './catalog'
+import {attributes,conditions,change,isComponent,nameOf,modelName,type SharedModel,type Item,type Profile} from './catalog'
 import {PhotoPicker} from './Photos'
 import {request,validate,type Shot} from './media'
 import {Review} from './Research'
 
-type Props={item:Item;items:Item[];cancel:()=>void;saved:(d:Item)=>void;lock:(busy:boolean)=>void}
+type Props={models:SharedModel[];item:Item;items:Item[];cancel:()=>void;saved:(d:Item)=>void;lock:(busy:boolean)=>void}
 const textFields={title:'Display name',manufacturer:'Manufacturer',model:'Model',partNumber:'Part number',revision:'Revision',serial:'Serial number'}
 import {builtInTypes,collectionsFor,fitsCollection,groupsOf,preferredGroup} from './groups'
 import {Choice,choices,specOptions} from './Choice'
 
-export function EditItem({item,items,cancel,saved,lock}:Props){
+export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
  const [form,edit]=useState(()=>{
    const collection=preferredGroup(item.itemType,item.collection)
    return collection===item.collection?item:{...item,collection}
@@ -20,6 +20,17 @@ export function EditItem({item,items,cancel,saved,lock}:Props){
  const [busy,wait]=useState(false)
  const [error,fail]=useState('')
  const creating=!item.id
+ const [approved,permit]=useState(false)
+ const common=library.find(m=>m.id===form.modelId)
+ function link(id:string){
+   const match=library.find(m=>m.id===id)
+   permit(false)
+   if(!match){edit({...form,modelId:null});return}
+   const {manufacturer,model,partNumber,revision,description,sources,specs}=match.details
+   addType(false)
+   edit({...form,...placement(match.itemType),modelId:match.id,
+     details:{...d,manufacturer,model,partNumber,revision,description,sources,specs}})
+ }
  const [other,addType]=useState(false)
  const [scope,restrict]=useState(!!item.collection)
  const [hint,tell]=useState(form.collection!==item.collection?
@@ -119,6 +130,10 @@ export function EditItem({item,items,cancel,saved,lock}:Props){
    addType(false)
    edit({...form,...placement(existing.itemType),details:{...d,manufacturer,model,partNumber,revision,description,sources,specs}})
  }
+ const sharedFields=(v:Profile)=>JSON.stringify([v.manufacturer,v.model,v.partNumber,v.revision,v.description,v.sources,
+   Object.entries(v.specs).filter(([,value])=>value.trim()).sort()])
+ const different=common&&sharedFields(d)!==sharedFields(common.details)
+ const publishing=different&&item.id&&common.id===item.modelId
  const fields:Record<string,string>={title:d.title,manufacturer:d.manufacturer,model:d.model,partNumber:d.partNumber,
    revision:d.revision,itemType:form.itemType,...Object.fromEntries(Object.entries(d.specs).map(([k,v])=>['spec:'+k,v]))}
  function accept(k:string,v:string,ticket?:string){
@@ -137,6 +152,8 @@ export function EditItem({item,items,cancel,saved,lock}:Props){
      fail('Choose a collection that matches this item type.');return
    }
    const details={...d,specs,condition:electronics?conditions[0]:d.condition}
+   if(different&&!approved){fail('Review the shared specifications and confirm the update.');return}
+   const shared={id:common?.id??null,version:common?.version,expectedCopies:common?.copies,updateCopies:!!publishing&&approved}
    const acceptedRuns=[...new Set([...assisted.current].filter(([key,{value}])=>
      fields[key]?.trim()===value.trim() || d.sources.split('\n').some(link=>link.trim()===key&&key===value)
    ).map(([,result])=>result.ticket))]
@@ -145,13 +162,17 @@ export function EditItem({item,items,cancel,saved,lock}:Props){
      if(creating){
        const data=new FormData()
        data.set('requestId',requestId.current)
+       if(common){
+         data.set('sharedId',common.id)
+         data.set('modelVersion',common.version)
+       }
        for(const ticket of acceptedRuns)data.append('acceptedRuns',ticket)
        for(const [field,value] of Object.entries({collection,itemType,location,notes}))data.set(field,value)
        data.set('details',JSON.stringify(details))
        for(const shot of newShots)data.append('photos',shot.file)
        saved(await (await request('items',{method:'POST',body:data})).json())
      }else{
-       saved(await change<Item>(item,'',{collection,itemType,location,notes,details,acceptedRuns},'PUT'))
+       saved(await change<Item>(item,'',{collection,itemType,location,notes,details,acceptedRuns,shared},'PUT'))
      }
    }catch(e){fail((e as Error).message)}
    finally{submitting.current=false;wait(false);lock(false)}
@@ -183,7 +204,15 @@ export function EditItem({item,items,cancel,saved,lock}:Props){
     </aside>
     <div className="sheet properties">
     <h2>Item details</h2>
-    {reusable.length>0&&<details><summary>Reuse an existing model</summary>
+    {(common||library.some(m=>m.itemType===form.itemType))&&<div className="model-selection">
+      <label>Shared model<select aria-label="Shared model" value={form.modelId??''} onChange={event=>link(event.target.value)}>
+        <option value="">Independent item</option>
+        {library.filter(m=>m.itemType===form.itemType||m.id===form.modelId).map(m=>
+          <option key={m.id} value={m.id}>{modelName(m)} · {m.copies} linked</option>)}
+      </select></label>
+      <p>{common?'Linked. Manufacturer, model, part number, revision, description, specifications and references are shared. Choose Independent item to keep a private copy.':'Linking replaces model fields and specifications when you save. Photos, title, serial number, condition, location and notes remain yours.'}</p>
+    </div>}
+    {!common&&reusable.length>0&&<details><summary>Reuse an existing model</summary>
       <p>Copy model specifications and references. This replaces the model fields in this form only.</p>
       <select aria-label="Copy model" value="" onChange={e=>reuse(e.target.value)}><option value="">Select a model</option>
         {reusable.map(x=><option value={x.id} key={x.id}>{nameOf(x)} · {x.id}</option>)}</select>
@@ -222,6 +251,9 @@ export function EditItem({item,items,cancel,saved,lock}:Props){
    </div></fieldset>
    {error&&<p role="alert">{error}</p>}
    <div className="actions sticky"><button type="button" disabled={busy} onClick={cancel}>Cancel</button>
-     <button className="primary" disabled={busy}><Check/>{busy?'Saving…':creating?'Add to inventory':'Save details'}</button></div>
+     {different&&!publishing&&<p role="alert">Save this link with the current shared values first, or select Independent item to customize this copy.</p>}
+     {publishing&&<label className="confirm-model"><input type="checkbox" checked={approved}
+       onChange={e=>permit(e.target.checked)}/>Update shared specifications on all {common.copies} linked items, including archived copies</label>}
+     <button className="primary" disabled={busy||(!!different&&(!publishing||!approved))}><Check/>{busy?'Saving…':creating?'Add to inventory':'Save details'}</button></div>
  </form>
 }

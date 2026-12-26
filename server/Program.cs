@@ -59,7 +59,7 @@ public partial class Program
         using(var scope=app.Services.CreateScope()){
             var db=scope.ServiceProvider.GetRequiredService<Catalog>();
             if(local)await db.Initialize();
-            else if(await db.Database.SqlQueryRaw<int>("SELECT Version AS [Value] FROM dbo.CatalogVersions WHERE Version=4").SingleAsync()!=4)
+            else if(await db.Database.SqlQueryRaw<int>("SELECT Version AS [Value] FROM dbo.CatalogVersions WHERE Version=1").SingleAsync()!=1)
                 throw new InvalidOperationException("Apply the catalog schema before the app starts.");
             await storage.Initialize(db,local && sandbox.Length==0);
         }
@@ -74,6 +74,8 @@ public partial class Program
         });
         Access.Protect(app,certificate);
         Inventory.Map(app);
+        SharedModel.Map(app);
+        Lifecycle.Map(app);
         app.Services.GetRequiredService<Research>().Map(app);
         if(sandbox.Length>0)CatalogImport.Map(app,storage,sandbox);
         app.MapGet("/api/access",(HttpContext ctx)=>new {local,canExport=CatalogExport.Allowed(ctx,local),sandbox});
@@ -103,7 +105,7 @@ public partial class Program
             return Results.Ok(item.Summary());
         });
         app.MapGet("/api/photos/{id:guid}/{file}",async (Guid id,string file,Catalog db)=>{
-            var photos=await db.Drafts.Where(d=>d.RequestId==id).Select(d=>d.Photos).SingleOrDefaultAsync();
+            var photos=await db.Drafts.IgnoreQueryFilters().Where(d=>d.RequestId==id).Select(d=>d.Photos).SingleOrDefaultAsync();
             if(photos==null||!photos.Split(',').Contains(file)||!Capture.Formats.TryGetValue(Path.GetExtension(file),out var mime))
                 return Results.NotFound();
             return await storage.Read(id,file,mime,app.Logger);
