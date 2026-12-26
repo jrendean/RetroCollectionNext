@@ -2,51 +2,77 @@
   <Project Path="apphost/RetroCollection.AppHost.csproj" />
   <Project Path="server/RetroCollection.Api.csproj" />
   <Project Path="tests/RetroCollection.Tests.csproj" />
-  <Folder Name="/web/">
-    <File Path="web/acceptance.cjs" />
-    <File Path="web/collections-check.cjs" />
-    <File Path="web/index.html" />
-    <File Path="web/package-lock.json" />
-    <File Path="web/package.json" />
-    <File Path="web/tsconfig.json" />
+  <Folder Name="/.github/">
+    <File Path=".github/SECURITY.md" />
+    <File Path=".github/dependabot.yml" />
   </Folder>
-  <Folder Name="/web/src/">
-    <File Path="web/src/catalog.css" />
-    <File Path="web/src/catalog.ts" />
-    <File Path="web/src/collections.css" />
-    <File Path="web/src/Collections.tsx" />
-    <File Path="web/src/EditItem.tsx" />
-    <File Path="web/src/forms.css" />
-    <File Path="web/src/groups.ts" />
-    <File Path="web/src/main.tsx" />
-    <File Path="web/src/media.ts" />
-    <File Path="web/src/Photos.tsx" />
-    <File Path="web/src/Research.tsx" />
-    <File Path="web/src/style.css" />
-    <File Path="web/src/Workshop.tsx" />
+  <Folder Name="/.github/workflows/">
+    <File Path=".github/workflows/catalog.yml" />
+    <File Path=".github/workflows/security.yml" />
   </Folder>
-  <Folder Name="/web/public/">
-    <File Path="web/public/collection-icons.png" />
+  <Folder Name="/Workspace/">
+    <File Path=".gitignore" />
+    <File Path="AGENTS.md" />
+    <File Path="README.md" />
+    <File Path="RetroCollectionNext.code-workspace" />
+    <File Path="Start-Capture.ps1" />
+    <File Path="license.md" />
+  </Folder>
+  <Folder Name="/design/">
+    <File Path="design/index.html" />
+  </Folder>
+  <Folder Name="/docs/">
+    <File Path="docs/CODEX_NOTES.md" />
+    <File Path="docs/THIRD_PARTY.md" />
   </Folder>
   <Folder Name="/infra/">
     <File Path="infra/Budget.ps1" />
-    <File Path="infra/catalog.bicep" />
-    <File Path="infra/catalog.template" />
     <File Path="infra/Deploy.ps1" />
     <File Path="infra/Domain.ps1" />
     <File Path="infra/Generate.ps1" />
+    <File Path="infra/Package.ps1" />
+    <File Path="infra/catalog.bicep" />
+    <File Path="infra/catalog.template" />
     <File Path="infra/harden.mjs" />
+    <File Path="infra/sync-solution.mjs" />
   </Folder>
   <Folder Name="/infra/modules/">
     <File Path="infra/modules/blob-role.bicep" />
     <File Path="infra/modules/identity.bicep" />
+    <File Path="infra/modules/research.bicep" />
     <File Path="infra/modules/sql.bicep" />
     <File Path="infra/modules/storage.bicep" />
   </Folder>
-  <Folder Name="/Workspace/">
-    <File Path=".gitignore" />
-    <File Path="README.md" />
-    <File Path="RetroCollectionNext.code-workspace" />
-    <File Path="Start-Capture.ps1" />
+  <Folder Name="/web/">
+    <File Path="web/acceptance.cjs" />
+    <File Path="web/browser.cjs" />
+    <File Path="web/collections-check.cjs" />
+    <File Path="web/coverage.config.mjs" />
+    <File Path="web/index.html" />
+    <File Path="web/package-lock.json" />
+    <File Path="web/package.json" />
+    <File Path="web/report.cjs" />
+    <File Path="web/tsconfig.json" />
+  </Folder>
+  <Folder Name="/web/public/">
+    <File Path="web/public/collection-icons.png" />
+  </Folder>
+  <Folder Name="/web/src/">
+    <File Path="web/src/Choice.tsx" />
+    <File Path="web/src/Collections.tsx" />
+    <File Path="web/src/EditItem.tsx" />
+    <File Path="web/src/Photos.tsx" />
+    <File Path="web/src/Research.tsx" />
+    <File Path="web/src/Workshop.tsx" />
+    <File Path="web/src/catalog.css" />
+    <File Path="web/src/catalog.ts" />
+    <File Path="web/src/collection-rules.json" />
+    <File Path="web/src/collections.css" />
+    <File Path="web/src/forms.css" />
+    <File Path="web/src/groups.ts" />
+    <File Path="web/src/main.tsx" />
+    <File Path="web/src/media.ts" />
+    <File Path="web/src/navigation.ts" />
+    <File Path="web/src/style.css" />
   </Folder>
 </Solution>

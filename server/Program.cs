@@ -68,7 +68,8 @@ public partial class Program
         Access.Protect(app,certificate);
         Inventory.Map(app);
         app.Services.GetRequiredService<Research>().Map(app);
-        app.MapGet("/api/access",()=>new {local});
+        app.MapGet("/api/access",(HttpContext ctx)=>new {local,canExport=CatalogExport.Allowed(ctx,local)});
+        app.MapGet("/api/export",(HttpContext ctx,Catalog db)=>CatalogExport.Download(ctx,db,storage,local));
         app.MapGet("/api/items",async (Catalog db)=>{
             var results=await db.Drafts.AsNoTracking().OrderByDescending(x=>x.Id).ToListAsync();
             return results.Select(x=>x.Summary());

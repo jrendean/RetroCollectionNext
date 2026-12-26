@@ -22,6 +22,8 @@ public sealed class PhotoStore
         }
     }
 
+    internal BlobContainerClient Originals => container;
+
     private BlobClient Blob(Guid id, string file) => container.GetBlobClient($"{id:N}/{file}");
 
     public async Task<long> Size(Guid id,string file) =>

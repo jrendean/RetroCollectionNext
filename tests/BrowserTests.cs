@@ -38,6 +38,7 @@ public sealed class BrowserTests
         app.Environment.WebRootFileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(
             Path.Combine(root,"work","browser-site"));
         await app.StartAsync();
+        await ExportFlow.Verify(app.Services);
         foreach(var script in new[]{"collections-check.cjs","acceptance.cjs"}){
             var run=new ProcessStartInfo("node"){
                 WorkingDirectory=root, UseShellExecute=false,RedirectStandardError=true,RedirectStandardOutput=true

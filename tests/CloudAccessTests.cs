@@ -65,10 +65,12 @@ public class CloudAccessTests
         await using var app=builder.Build();
         Access.Protect(app,null);
         app.MapGet("/api/drafts",()=>"private");
+        app.MapGet("/api/export",()=>"private");
         await app.StartAsync();
         using var client=app.GetTestClient();
         client.BaseAddress=new Uri("https://example.org");
         Assert.Equal(HttpStatusCode.Unauthorized,(await client.GetAsync("/api/drafts")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,(await client.GetAsync("/api/export")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,(await client.PostAsync("/api/logout",null)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,(await client.GetAsync("https://untrusted.example/api/drafts")).StatusCode);
         var alias=await client.GetAsync("https://catalog-test.azurewebsites.net/");

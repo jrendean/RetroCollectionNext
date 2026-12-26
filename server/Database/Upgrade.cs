@@ -2,6 +2,12 @@ using Microsoft.EntityFrameworkCore;
 
 internal static class Upgrade
 {
+    // Also used by the standalone ZIP restore script when creating a blank catalog.
+    internal const string VersionsTable="""
+        IF OBJECT_ID('dbo.CatalogVersions') IS NULL CREATE TABLE dbo.CatalogVersions
+            (Version int PRIMARY KEY, AppliedUtc datetime2 NOT NULL DEFAULT SYSUTCDATETIME());
+        """;
+
     // The camera pilot used EnsureCreated. Preserve its keys, foreign references and names.
     // New stores get the current EF model. Existing stores advance under the same deployment lock.
     public static async Task Apply(Catalog db)
@@ -14,9 +20,8 @@ internal static class Upgrade
                 @LockOwner='Transaction', @LockTimeout=20000;
             IF @lock < 0 THROW 51000, 'Could not lock the catalog schema.', 1;
             IF OBJECT_ID('dbo.Drafts') IS NULL THROW 51001, 'Unexpected catalog schema.', 1;
-            IF OBJECT_ID('dbo.CatalogVersions') IS NULL CREATE TABLE dbo.CatalogVersions
-                (Version int PRIMARY KEY, AppliedUtc datetime2 NOT NULL DEFAULT SYSUTCDATETIME());
             """);
+        await db.Database.ExecuteSqlRawAsync(VersionsTable);
         await db.Database.ExecuteSqlRawAsync("""
             IF NOT EXISTS(SELECT 1 FROM dbo.CatalogVersions WHERE Version=2)
             BEGIN

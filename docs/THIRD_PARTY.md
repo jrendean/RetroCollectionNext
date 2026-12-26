@@ -4,6 +4,7 @@ The package manifests and lockfiles record the exact dependency closure. Preserv
 
 | Source | Origin and license | Use and changes |
 |---|---|---|
+| `license.md` | Free Software Foundation, Inc., © 2007. [GNU GPL version 3, 29 June 2007](https://www.gnu.org/licenses/gpl-3.0.txt) | Unmodified license text, original notice retained. |
 | Collection illustrations | Generated for this project with OpenAI image generation | Prepared as the sprite in web/public/collection-icons.png. No collection photos used in the repository. |
 | [Coverlet](https://github.com/coverlet-coverage/coverlet) | Coverlet contributors, MIT. Collector version in tests/RetroCollection.Tests.csproj | Unmodified test collector, tests/coverage.runsettings |
 | [Istanbul](https://github.com/istanbuljs/istanbuljs) | Istanbul contributors, BSD-3-Clause. Exact library versions in web/package-lock.json | Unmodified instrumentation and coverage libraries in web/coverage.config.mjs and web/report.cjs |
