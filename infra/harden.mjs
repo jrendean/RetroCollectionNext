@@ -80,23 +80,16 @@ write('identity',moduleText('capture-identity'))
 const entries=Array.from(service.matchAll(/name: '([\w_]+)'\s+value: (.+)/g),m=>[m[1],m[2]])
 const fields={'ConnectionStrings__Catalog':'sql.outputs.fqdn','ConnectionStrings__photos':'storage.outputs.blobEndpoint',
  Entra__Owner:'owner',Entra__Tenant:'subscription().tenantId',Entra__Client:'client',AZURE_CLIENT_ID:'identity.outputs.clientId',
- ASPNETCORE_ENVIRONMENT:"'Production'"}
-// The Aspire host owns research defaults for both the local app and App Service.
-for(const [name,value] of entries){
-  if(!name.startsWith('Research__'))continue
-  assert.match(name,/^Research__(Provider|AzureResourceName|Deployment|Enabled|CallsPerDay|AllowSearch)$/)
-  assert.match(value,/^'[a-zA-Z0-9-]*'$/)
-  fields[name]=value
-}
-assert.equal(fields.Research__Enabled,"'false'")
-assert.equal(fields.Research__AllowSearch,"'false'")
-assert.equal(fields.Research__CallsPerDay,"'0'")
-assert.equal(fields.Research__Provider,"'AzureOpenAI'")
-assert.equal(fields.Research__Deployment,"'gpt-5-nano'")
-assert.equal(fields.Research__AzureResourceName,"''")
+ ASPNETCORE_ENVIRONMENT:"'Production'",
+ Research__Provider:"'AzureOpenAI'",Research__AzureResourceName:"''",Research__Deployment:"'gpt-5-nano'",
+ Research__Enabled:"'false'",Research__CallsPerDay:"'0'",Research__AllowSearch:"'false'"}
 const emitted=Object.entries(fields).map(([name,expression])=>{
   const source=entries.find(e=>e[0]===name)
   assert(source,'Check generated setting: '+name)
+  if(name.startsWith('Research__')){
+    // Read only known Aspire settings and require safe deployment defaults.
+    assert.equal(source[1],expression,'Check research default: '+name)
+  }
   if(name.endsWith('Catalog')){
      assert.match(source[1],/Database=RetroCollectionNext/i)
      expression=source[1].replace(/\$\{[^}]+\}/,'${sql.outputs.fqdn}').replace(/Active Directory Default/i,'Active Directory Managed Identity')
