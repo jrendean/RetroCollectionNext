@@ -36,13 +36,28 @@ public sealed class PhotoStore
             "RetroCollectionNext","photos");
         if (!Directory.Exists(root)) return;
         var rows = await db.Drafts.AsNoTracking().Select(x=>new { x.RequestId,x.Photos }).ToListAsync();
-        foreach (var row in rows)
-        foreach (var file in row.Photos.Split(',')) {
-            if (Path.GetFileName(file)!=file || !Capture.Formats.ContainsKey(Path.GetExtension(file))) continue;
-            var path = Path.Combine(root,row.RequestId.ToString("N"),file);
-            if (!File.Exists(path) || await Blob(row.RequestId,file).ExistsAsync()) continue;
-            await using var source = File.OpenRead(path);
-            await Write(row.RequestId,file,source);
+        var catalogued=rows.ToDictionary(r=>r.RequestId,
+            r=>r.Photos.Split(',',StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal));
+        foreach(var (id,path) in LocalOriginals(root,catalogued)){
+            var file=Path.GetFileName(path);
+            if(await Blob(id,file).ExistsAsync()) continue;
+            await using var source=File.OpenRead(path);
+            await Write(id,file,source);
+        }
+    }
+
+    // A legacy catalog can select an existing file by name. Only the filesystem supplies paths.
+    public static IEnumerable<(Guid Id,string Path)> LocalOriginals(
+        string root,IReadOnlyDictionary<Guid,HashSet<string>> catalogued)
+    {
+        var options=new EnumerationOptions { RecurseSubdirectories=false, AttributesToSkip=FileAttributes.ReparsePoint };
+        foreach(var folder in Directory.EnumerateDirectories(root,"*",options)){
+            if(!Guid.TryParseExact(Path.GetFileName(folder),"N",out var id) ||
+                !catalogued.TryGetValue(id,out var files))continue;
+            foreach(var path in Directory.EnumerateFiles(folder,"*",options)){
+                if(files.Contains(Path.GetFileName(path)) && Capture.Formats.ContainsKey(Path.GetExtension(path)))
+                    yield return (id,path);
+            }
         }
     }
 
