@@ -3,6 +3,7 @@
 ## Before changing code
 
 - Start with the issue, the [README](../README.md), the affected code and its callers. Search for reusable contracts and tests. Preserve other work in the checkout. Use a short branch and a focused pull request.
+- When the design changes, revisit the assumptions behind earlier decisions. Check whether a simpler option now meets the requirements, consolidate redundant implementations and plan retirement of obsolete resources before adding replacements.
 - Evaluate reuse before adding infrastructure or code. Check existing services, storage accounts, permissions, APIs and tests first. Prefer the smallest compatible change. Explain the specific need for another resource or implementation, including isolation, cost and maintenance tradeoffs.
 - Keep one source of truth for each decision. README owns local setup and operations. This file owns contributor rules. GitHub issues own pending work. Link the PR, CI run and release evidence instead of duplicating progress logs.
 - Favor small, readable C# and strict TypeScript changes. Put business invariants in the API, use EF parameterization and enforce persistent invariants in SQL. Share implementations when the contracts agree. Keep independent expected results in tests. Remove obsolete code and explain unusual constraints or security decisions.

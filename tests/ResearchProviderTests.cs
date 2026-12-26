@@ -15,7 +15,6 @@ public sealed class ResearchProviderTests
         Assert.False(new ResearchProvider(config,true).Enabled);
         config["Research:Enabled"]="true";
         Assert.False(new ResearchProvider(config,true).Enabled);
-        config["Research:QuotaAccount"]="quotatest";
         Assert.False(new ResearchProvider(config,true,new FakeCredential()).Enabled);
         var azure=new ResearchProvider(config,false,new FakeCredential());
         Assert.True(azure.Enabled);

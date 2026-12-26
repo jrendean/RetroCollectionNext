@@ -68,12 +68,6 @@ module research 'modules/research.bicep' = {
     developerId: owner
   }
 }
-module counter 'modules/research-quota.bicep' = {
-  name: 'catalog-research-meter'
-  params: {
-    storageAccountName: storage.outputs.name
-  }
-}
 resource plan 'Microsoft.Web/serverfarms@2024-11-01' = {
   name: 'plan-${suffix}'
   location: location
@@ -92,7 +86,6 @@ var appSettings = [
   { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
   { name: 'Research__Provider', value: 'AzureOpenAI' }
   { name: 'Research__AzureResourceName', value: research.outputs.resourceName }
-  { name: 'Research__QuotaAccount', value: counter.outputs.name }
   { name: 'Research__Deployment', value: research.outputs.deploymentName }
   { name: 'Research__Enabled', value: 'true' }
   { name: 'Research__CallsPerDay', value: '15' }

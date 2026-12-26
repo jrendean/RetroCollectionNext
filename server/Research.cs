@@ -35,19 +35,20 @@ public sealed class Research(IConfiguration config, ResearchProvider provider, I
         return data.Images.Length>0||data.Fields.Values.Any(v=>!string.IsNullOrWhiteSpace(v));
     }
 
+    // Older releases recorded Blocked attempts that never reached a provider.
+    // Pending reservations count immediately, including requests still in flight.
+    private Task<int> UsedToday(Catalog db,DateTime utc,CancellationToken cancellation)
+    {
+        var start=utc.Date;
+        var end=start.AddDays(1);
+        return db.ResearchRuns.CountAsync(r=>r.CreatedUtc>=start&&r.CreatedUtc<end
+            &&(r.Mode=="Simulation")==provider.Simulated&&r.Outcome!="Blocked",cancellation);
+    }
+
     public void Map(WebApplication app)
     {
         app.MapGet("/api/research",async (Catalog db,CancellationToken cancellation)=>{
-            var start=DateTime.UtcNow.Date;
-            var count=0;
-            if(provider.Enabled&&daily>0){
-                if(provider.Quota==null)count=await db.ResearchRuns.CountAsync(r=>r.CreatedUtc>=start&&(r.Mode=="Simulation")==provider.Simulated);
-                else try{
-                    count=await provider.Quota.Used(start,cancellation);
-                }catch(Exception ex) when(ex is Azure.RequestFailedException or AuthenticationFailedException or OperationCanceledException){
-                    return Results.Problem("Unable to verify the shared research allowance.",statusCode:503);
-                }
-            }
+            var count=provider.Enabled&&daily>0 ? await UsedToday(db,DateTime.UtcNow,cancellation) : 0;
             return Results.Ok(new {enabled=provider.Enabled&&daily>0,search,model=provider.Simulated?"Offline":ResearchProvider.Model,provider=provider.Name,daily,count});
         });
         var group=app.MapGroup("/api/items/RC-{id:int}/research");
@@ -98,8 +99,8 @@ public sealed class Research(IConfiguration config, ResearchProvider provider, I
                 if(item==null||quote.Version!=Convert.ToHexString(item.Revision))
                     return Results.Conflict("Refresh this changed item before requesting research.");
             }
-            var today=DateTime.UtcNow.Date;
-            if(provider.Quota==null&&await db.ResearchRuns.CountAsync(x=>x.CreatedUtc>=today&&(x.Mode=="Simulation")==provider.Simulated,cancellation)>=daily)
+            run.CreatedUtc=DateTime.UtcNow;
+            if(await UsedToday(db,run.CreatedUtc,cancellation)>=daily)
                 return Results.Conflict("Daily AI request limit reached. Resets at midnight UTC.");
             db.Add(run);
             await db.SaveChangesAsync(cancellation);
@@ -107,11 +108,6 @@ public sealed class Research(IConfiguration config, ResearchProvider provider, I
         }
 
         try {
-            if(provider.Quota!=null&&!await provider.Quota.Reserve(run.CreatedUtc,daily,cancellation)){
-                run.Outcome="Blocked";
-                await db.SaveChangesAsync();
-                return Results.Conflict("Daily AI request limit reached. Resets at midnight UTC.");
-            }
             var response=await Analyze(quote.Input,cancellation);
             run.Outcome="Completed";
             run.InputTokens=response.InputTokens;
