@@ -14,11 +14,13 @@ public partial class Program
     public static async Task<WebApplication> Create(WebApplicationBuilder builder)
     {
         var local=Access.IsLocalTrial(builder);
+        var sandbox=local ? builder.Configuration["LocalSandbox"]??"" : "";
         var certificate=Access.Listen(builder,local) as System.Security.Cryptography.X509Certificates.X509Certificate2;
         var storage=new PhotoStore(builder.Configuration.GetConnectionString("photos")
-            ?? throw new InvalidOperationException("Start the photo service through Aspire."),local,builder.Configuration);
+            ?? throw new InvalidOperationException("Start the photo service through Aspire."),local,builder.Configuration,sandbox);
         var sql = new SqlConnectionStringBuilder(builder.Configuration.GetConnectionString("Catalog")
             ?? throw new InvalidOperationException("Start through the Aspire host."));
+        if(sandbox.Length>0)CatalogImport.Configure(sandbox,builder.Configuration,sql,storage);
         if(!local){
             if(!sql.DataSource.Split(',')[0].EndsWith(".database.windows.net",StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Azure SQL endpoint required.");
@@ -54,7 +56,7 @@ public partial class Program
             if(local)await db.Initialize();
             else if(await db.Database.SqlQueryRaw<int>("SELECT Version AS [Value] FROM dbo.CatalogVersions WHERE Version=3").SingleAsync()!=3)
                 throw new InvalidOperationException("Apply the catalog schema before the app starts.");
-            await storage.Initialize(db,local);
+            await storage.Initialize(db,local && sandbox.Length==0);
         }
         app.Use(async(ctx,next)=>{
             try{await next();}
@@ -68,7 +70,8 @@ public partial class Program
         Access.Protect(app,certificate);
         Inventory.Map(app);
         app.Services.GetRequiredService<Research>().Map(app);
-        app.MapGet("/api/access",(HttpContext ctx)=>new {local,canExport=CatalogExport.Allowed(ctx,local)});
+        if(sandbox.Length>0)CatalogImport.Map(app,storage,sandbox);
+        app.MapGet("/api/access",(HttpContext ctx)=>new {local,canExport=CatalogExport.Allowed(ctx,local),sandbox});
         app.MapGet("/api/export",(HttpContext ctx,Catalog db)=>CatalogExport.Download(ctx,db,storage,local));
         app.MapGet("/api/items",async (Catalog db)=>{
             var results=await db.Drafts.AsNoTracking().OrderByDescending(x=>x.Id).ToListAsync();

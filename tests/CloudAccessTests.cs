@@ -28,6 +28,32 @@ public class CloudAccessTests
         Assert.Equal(expected,Access.IsLocalTrial(builder));
     }
 
+    [Theory]
+    [InlineData("test1","127.0.0.1","localhost",false,false)]
+    [InlineData("test1","192.168.1.10","localhost",false,false)]
+    [InlineData("test1","127.0.0.1","catalog.database.windows.net",false,false)]
+    [InlineData("test1","127.0.0.1","localhost",true,false)]
+    [InlineData("test1","127.0.0.1","localhost",false,true)]
+    [InlineData("bad--name","127.0.0.1","localhost",false,false)]
+    [InlineData("..","127.0.0.1","localhost",false,false)]
+    public void BackupSandboxRequiresPrivateLocalServices(string name,string address,string host,bool remoteBlob,bool enabled)
+    {
+        var config=WebApplication.CreateBuilder().Configuration;
+        config["LanAddress"]=address;
+        config["Research:Enabled"]=enabled.ToString();
+        var connection=new Microsoft.Data.SqlClient.SqlConnectionStringBuilder { DataSource=host,InitialCatalog="Normal" };
+        var endpoint=remoteBlob?"BlobEndpoint=https://sample.blob.core.windows.net/;AccountName=sample;AccountKey="+Convert.ToBase64String(Guid.NewGuid().ToByteArray()):"UseDevelopmentStorage=true";
+        var storage=new PhotoStore(endpoint,true,config,name);
+        void Configure()=>CatalogImport.Configure(name,config,connection,storage);
+        if(name=="test1" && address=="127.0.0.1" && host=="localhost" && !remoteBlob && !enabled){
+            Configure();
+            Assert.Equal("Sandbox_test1",connection.InitialCatalog);
+            return;
+        }
+        Assert.Throws<InvalidOperationException>(Configure);
+        Assert.Equal("Normal",connection.InitialCatalog);
+    }
+
     [Fact]
     public void PublicInterfaceCannotBeUsedForTrustedDeviceAccess()
     {

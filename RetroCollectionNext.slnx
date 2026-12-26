@@ -48,6 +48,7 @@
     <File Path="web/browser.cjs" />
     <File Path="web/collections-check.cjs" />
     <File Path="web/coverage.config.mjs" />
+    <File Path="web/import-check.cjs" />
     <File Path="web/index.html" />
     <File Path="web/package-lock.json" />
     <File Path="web/package.json" />
@@ -61,6 +62,7 @@
     <File Path="web/src/Choice.tsx" />
     <File Path="web/src/Collections.tsx" />
     <File Path="web/src/EditItem.tsx" />
+    <File Path="web/src/ImportBackup.tsx" />
     <File Path="web/src/Photos.tsx" />
     <File Path="web/src/Research.tsx" />
     <File Path="web/src/Workshop.tsx" />

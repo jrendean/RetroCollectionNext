@@ -42,7 +42,9 @@ var app=builder.AddDotnetProject("capture","../server/RetroCollection.Api.csproj
     .WithReference(catalog).WithReference(photos).WaitFor(photos).WaitFor(catalog);
 // Simulation is opt-in on loopback. Never propagate live identities or cloud accounts to a trial.
 var loopback=(builder.Configuration["LanAddress"]??"127.0.0.1")=="127.0.0.1";
-var simulate=local&&!isolated&&loopback&&builder.Configuration["Research:Provider"]=="Simulation";
+var sandbox=local&&!isolated ? builder.Configuration["LocalSandbox"]??"" : "";
+if(sandbox.Length>0&&!loopback)throw new InvalidOperationException("Backup sandboxes require loopback.");
+var simulate=local&&!isolated&&loopback&&sandbox.Length==0&&builder.Configuration["Research:Provider"]=="Simulation";
 void ResearchSetting(string name,string fallback)
 {
     var value=simulate?builder.Configuration["Research:"+name]:null;
@@ -55,7 +57,8 @@ ResearchSetting("Enabled","false");
 ResearchSetting("CallsPerDay","0");
 ResearchSetting("AllowSearch","false");
 if(local){
-    app.WithEnvironment("TrialPort",isolated?"7744":"7443")
+    app.WithEnvironment("TrialPort",isolated?"7744":sandbox.Length>0?"7444":"7443")
+       .WithEnvironment("LocalSandbox",sandbox)
        .WithEnvironment("LocalTrial","true")
        .WithEnvironment("ASPNETCORE_ENVIRONMENT","Development")
        .WithEnvironment("LanAddress",isolated?"127.0.0.1":builder.Configuration["LanAddress"]??"127.0.0.1");

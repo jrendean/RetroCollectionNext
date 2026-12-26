@@ -7,10 +7,11 @@ public static class Capture
         [".jpg"]="image/jpeg", [".png"]="image/png", [".webp"]="image/webp",
         [".heic"]="image/heic", [".heif"]="image/heif", [".avif"]="image/avif"
     };
-    static string? Extension(byte[] h)
+    internal static string? Extension(byte[] h)
     {
         if (h.AsSpan().StartsWith(new byte[]{255,216,255})) return ".jpg";
         if (h.AsSpan().StartsWith(new byte[]{137,80,78,71,13,10,26,10})) return ".png";
+        if(h.Length<12)return null;
         if (h.AsSpan(0,4).SequenceEqual("RIFF"u8) && h.AsSpan(8,4).SequenceEqual("WEBP"u8)) return ".webp";
         if (!h.AsSpan(4,4).SequenceEqual("ftyp"u8)) return null;
         return System.Text.Encoding.ASCII.GetString(h,8,4) switch {

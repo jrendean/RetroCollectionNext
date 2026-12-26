@@ -1,9 +1,20 @@
-param([string] $LanAddress = '127.0.0.1')
+param(
+    [string] $LanAddress = '127.0.0.1',
+    [ValidatePattern('^[a-z0-9][a-z0-9-]{0,31}$')][string] $Sandbox
+)
 $ErrorActionPreference = "Stop"
 Set-Location -LiteralPath $PSScriptRoot
 $env:PATH = "$env:ProgramFiles\WSL;$env:PATH"
 $env:ASPIRE_CONTAINER_RUNTIME = 'wslc'
 $env:LanAddress = $LanAddress
+$env:LocalSandbox = $Sandbox
+if ($Sandbox) {
+    if ($LanAddress -ne '127.0.0.1') { throw 'Backup sandboxes are PC-only.' }
+    if ($Sandbox -cnotmatch '^[a-z0-9][a-z0-9-]{0,31}$' -or $Sandbox -match '--|-$') {
+        throw 'Choose 1-32 lowercase letters or digits with optional single internal dashes.'
+    }
+    Write-Host "Local sandbox $Sandbox at https://127.0.0.1:7444/  Menu > Import backup"
+}
 if (!(Get-Command wslc -ErrorAction SilentlyContinue)) {
     throw 'This project needs Windows WSLc. Check wslc version.'
 }

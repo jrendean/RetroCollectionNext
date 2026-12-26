@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Layers,Boxes,Menu,Search,Plus,Camera,ChevronRight,ArrowLeft,Trash2,LogOut,MapPin,RefreshCw,Package,ArrowRight,X,Library,Download} from 'lucide-react'
+import {Layers,Boxes,Menu,Search,Plus,Camera,ChevronRight,ArrowLeft,Trash2,LogOut,MapPin,RefreshCw,Package,ArrowRight,X,Library,Download,Upload} from 'lucide-react'
+import {ImportBackup} from './ImportBackup'
 import {request} from './media'
 import {type Item,isComponent,change,endpoint,nameOf,whereabouts} from './catalog'
 import {groupsOf,newItem} from './groups'
@@ -28,7 +29,9 @@ function App(){
  const [error,report]=useState('')
  const [notice,notify]=useState('')
  const [local,setLocal]=useState(true)
+ const [sandbox,setSandbox]=useState('')
  const [canExport,setCanExport]=useState(false)
+ const restore=useRef<HTMLDialogElement>(null)
  const backup=useRef<HTMLDialogElement>(null)
  const [deleting,confirmDelete]=useState(false)
  const [adding,create]=useState<Item>()
@@ -75,6 +78,7 @@ function App(){
      const [mode,list]=await Promise.all([request('access'),request('items')])
      const access=await mode.json()
      setLocal(access.local)
+     setSandbox(access.sandbox??'')
      setCanExport(access.canExport===true)
      setItems(await list.json())
      if(initial)go('home')
@@ -155,6 +159,7 @@ function App(){
          {filters.map(c=><button key={c} onClick={()=>view(c)}>{c}<ChevronRight/></button>)}
          <hr/><button onClick={()=>{toggle(false);void refresh()}}><RefreshCw/>Refresh catalog</button>
          {canExport&&<button onClick={()=>{toggle(false);backup.current?.showModal()}}><Download/>Export catalog</button>}
+         {local&&canExport&&<button onClick={()=>{if(leave()){toggle(false);restore.current?.showModal()}}}><Upload/>Import backup</button>}
          {!local&&<button onClick={()=>{if(leave())void logout()}}><LogOut/>Sign out</button>}
         </div>}
       </div>
@@ -162,6 +167,9 @@ function App(){
   </div>
  </header>
  <main>
+  {sandbox&&<p className="sandbox">Local sandbox <strong>{sandbox}</strong> · Changes stay on this PC</p>}
+  {local&&canExport&&<ImportBackup modal={restore} sandbox={sandbox} empty={items.length===0}
+    complete={message=>{search('');choose('');go('home',message);void refresh()}}/>}
   <dialog ref={backup} className="export-dialog" aria-labelledby="export-title">
    <h2 id="export-title">Export catalog</h2>
    <p className="space">Download all saved records, private notes, research history and original photos. The ZIP includes a SQL restore script.</p>

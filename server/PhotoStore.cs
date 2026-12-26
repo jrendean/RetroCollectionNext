@@ -7,10 +7,10 @@ public sealed class PhotoStore
 {
     private readonly BlobContainerClient container;
 
-    public PhotoStore(string connection, bool local, IConfiguration config)
+    public PhotoStore(string connection, bool local, IConfiguration config,string sandbox="")
     {
         var options = new BlobClientOptions(BlobClientOptions.ServiceVersion.V2024_11_04);
-        if (local) container = new BlobContainerClient(connection, "originals",options);
+        if (local) container = new BlobContainerClient(connection, sandbox==""?"originals":"sandbox-"+sandbox,options);
         else {
             if (!Uri.TryCreate(connection,UriKind.Absolute,out var endpoint) || endpoint.Scheme!="https" ||
                 endpoint.Query.Length!=0 || endpoint.UserInfo.Length!=0 ||
