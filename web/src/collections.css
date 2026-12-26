@@ -58,6 +58,10 @@ nav{display:flex;gap:5px}
 .flyout small{display:block;margin:12px 12px 5px}
 .flyout hr{border:0;border-top:1px solid var(--line)}
 .flyout button:hover:not(:disabled){background:#e7f5f0;color:var(--accent)}
+dialog.export-dialog{max-width:440px}
+.export-dialog .row{justify-content:flex-end;flex-wrap:wrap}
+.export-dialog a{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;background:var(--accent);color:white;border-radius:9px;text-decoration:none;font-weight:600}
+.export-dialog a:hover{background:#0a4943}
 .small-search{display:none}
 .page-title,.subnav,.heading{justify-content:space-between;flex-wrap:wrap}
 .page-title{margin-bottom:27px;align-items:center}

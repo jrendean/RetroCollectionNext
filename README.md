@@ -14,6 +14,14 @@ A successful main run produces a release ZIP. The production job checks the curr
 
 Open **RetroCollectionNext.slnx** in Visual Studio with .NET 10 support. The solution contains the Aspire AppHost, ASP.NET Core API, tests, and solution folders for React and infrastructure. In VS Code open **RetroCollectionNext.code-workspace** or run `code .` here. Edit React in `web/src`. The build writes compiled assets to `server/wwwroot`.
 
+VS Code opens the whole tree and the .NET SDK discovers project files automatically. After staging additions, moves or deletions, run **Tasks → Run Task → Sync solution files** in the workspace or `node infra/sync-solution.mjs` from the root. Stage the updated solution. Verification checks the solution against Git and checks the workspace root and default solution.
+
+## Private catalog backup
+
+Choose **Navigation menu → Export catalog → Download ZIP** while signed in as the owner or on the Aspire host using the loopback address. The download includes every saved item, draft, installation, movement, research run and schema version, plus all current originals in the private photo container, including unlinked files. It can include private notes, serial numbers and EXIF coordinates. Keep the unencrypted ZIP in protected storage. Avoid editing during a download. Retry if a photo changes or goes missing.
+
+Extract the ZIP and follow `README.txt`. Run the self-contained `restore.sql` in a new blank SQL Server or Azure SQL database with compatibility level 130 or higher. It restores the schema and rows in one transaction, retains IDs and relationships, and regenerates SQL rowversions. Compare counts against `catalog.json`. Copy the contents of `originals/` to a separate private `originals` container, preserving paths and MIME types in `photos.json`. Verify photos and installed parts before switching databases. Configure identity grants separately. The archive covers application data and excludes cloud configuration, credentials and deleted blob versions.
+
 ## Cataloging
 
 Use **Add item** in a collection for its compatible types, or start from the home page to pick any type. A capacitor selects Electronic components. A game cartridge selects Video games. A shared part such as a CPU keeps your chosen computer collection. Clear the type to change families. Older mismatches are corrected in the form for review when you edit. Existing records keep their original data until Save.
@@ -106,3 +114,7 @@ The Linux B1 plan runs one .NET 10 instance serving React and the API. Azure SQL
 At the reviewed West US 3 rates, Linux B1 costs USD 0.017 per hour and Standard LRS hot blob capacity starts at USD 0.0184 per GiB per month. Allow about USD 13 per month for light personal use with AI off, plus transaction and bandwidth charges. Review [regional prices](https://prices.azure.com/api/retail/prices) before applying. Monitor the existing subscription's total spend as well as this group. The [Cost Management budget](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets) named RetroCollection-30 is scoped to the group. infra/Budget.ps1 accepts -Subscription and -Email, sets USD 30 monthly and checks the actual-spend threshold of 100%. The address stays out of source control. Alerts can be delayed and do not stop charges.
 
 The original interactive design is in [design/index.html](design/index.html).
+
+## License
+
+[GNU General Public License version 3](license.md) (GPL-3.0-only). See [third-party notices](docs/THIRD_PARTY.md) for dependencies and assets.

@@ -1,5 +1,16 @@
 {
   "folders": [{ "path": "." }],
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [{
+      "label": "Sync solution files",
+      "type": "process",
+      "command": "node",
+      "args": ["infra/sync-solution.mjs"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    }]
+  },
   "settings": {
     "dotnet.defaultSolution": "RetroCollectionNext.slnx",
     "files.exclude": {
@@ -7,7 +18,10 @@
       "**/bin": true,
       "**/obj": true,
       "server/wwwroot": true,
-      "web/node_modules": true
+      "web/node_modules": true,
+      "infra/generated": true,
+      "**/TestResults": true,
+      "**/coverage": true
     },
     "files.watcherExclude": { "**/work/**": true }
   }

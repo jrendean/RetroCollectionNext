@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Layers,Boxes,Menu,Search,Plus,Camera,ChevronRight,ArrowLeft,Trash2,LogOut,MapPin,RefreshCw,Package,ArrowRight,X,Library} from 'lucide-react'
+import {Layers,Boxes,Menu,Search,Plus,Camera,ChevronRight,ArrowLeft,Trash2,LogOut,MapPin,RefreshCw,Package,ArrowRight,X,Library,Download} from 'lucide-react'
 import {request} from './media'
 import {type Item,isComponent,change,endpoint,nameOf,whereabouts} from './catalog'
 import {groupsOf,newItem} from './groups'
@@ -28,6 +28,8 @@ function App(){
  const [error,report]=useState('')
  const [notice,notify]=useState('')
  const [local,setLocal]=useState(true)
+ const [canExport,setCanExport]=useState(false)
+ const backup=useRef<HTMLDialogElement>(null)
  const [deleting,confirmDelete]=useState(false)
  const [adding,create]=useState<Item>()
  const ref=useRef<HTMLInputElement>(null)
@@ -71,7 +73,9 @@ function App(){
    setBusy(true);report('')
    try {
      const [mode,list]=await Promise.all([request('access'),request('items')])
-     setLocal((await mode.json()).local)
+     const access=await mode.json()
+     setLocal(access.local)
+     setCanExport(access.canExport===true)
      setItems(await list.json())
      if(initial)go('home')
    }catch(e){
@@ -150,6 +154,7 @@ function App(){
          <small>Collections</small>
          {filters.map(c=><button key={c} onClick={()=>view(c)}>{c}<ChevronRight/></button>)}
          <hr/><button onClick={()=>{toggle(false);void refresh()}}><RefreshCw/>Refresh catalog</button>
+         {canExport&&<button onClick={()=>{toggle(false);backup.current?.showModal()}}><Download/>Export catalog</button>}
          {!local&&<button onClick={()=>{if(leave())void logout()}}><LogOut/>Sign out</button>}
         </div>}
       </div>
@@ -157,6 +162,15 @@ function App(){
   </div>
  </header>
  <main>
+  <dialog ref={backup} className="export-dialog" aria-labelledby="export-title">
+   <h2 id="export-title">Export catalog</h2>
+   <p className="space">Download all saved records, private notes, research history and original photos. The ZIP includes a SQL restore script.</p>
+   <p>Keep the ZIP private. It’s unencrypted and may contain photo location data.</p>
+   <div className="row space">
+    <button onClick={()=>backup.current?.close()}>Cancel</button>
+    <a href="/api/export" download onClick={()=>backup.current?.close()}><Download/>Download ZIP</a>
+   </div>
+  </dialog>
   {error&&<p role="alert">{error} <button onClick={()=>{if(!leave())return;void refresh(true)}} disabled={busy}>Reload</button></p>}
   {notice&&<p role="status" className="notice">{notice}</p>}
   {screen==='loading'&&!error&&<p>Connecting to your catalog…</p>}

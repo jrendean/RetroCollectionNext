@@ -117,7 +117,7 @@ jobs:
             curl --fail --retry 8 --retry-all-errors --max-time 15 --silent --show-error "$base/healthz" -o /dev/null
             test "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "$base/healthz")" = 200
             curl -sS --max-time 30 -o /dev/null -w '%{redirect_url}' "$base/" | grep -qi '^https://login\.microsoftonline\.com/'
-            for path in items photos/11111111-1111-1111-1111-111111111111/test.jpg research; do
+            for path in items export photos/11111111-1111-1111-1111-111111111111/test.jpg research; do
               test "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "$base/api/$path")" = 401
             done
           done
