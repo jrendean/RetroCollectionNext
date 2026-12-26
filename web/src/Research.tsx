@@ -6,7 +6,7 @@ import {useRef} from 'react'
 
 type Feature={provider:string;enabled:boolean;model:string;search:boolean;count:number;daily:number}
 type Suggestion={field:string;value:string;evidence:string;confidence:string}
-type Report={suggestions:Suggestion[];sources:string[];inputTokens:number;outputTokens:number}
+type Report={suggestions:Suggestion[];sources:string[];inputTokens:number;outputTokens:number;searchRequests?:number}
 type Estimate={ticket:string;estimate:number}
 type Props={item:Item;fields:Record<string,string>;apply:(key:string,value:string)=>void}
 const toggle=(values:string[],key:string)=>values.includes(key)?values.filter(p=>p!==key):[...values,key]
@@ -44,7 +44,10 @@ export function Review({item,fields,apply}:Props){
   const [busy,wait]=useState(false)
   const [error,fail]=useState('')
   const [applied,mark]=useState<string[]>([])
-  useEffect(()=>{request('research').then(r=>r.json()).then(configure).catch(e=>fail(e.message))},[])
+  function refreshAllowance(){
+    request('research').then(r=>r.json()).then(configure).catch(()=>fail('Research unavailable. Check your Azure sign-in and connection.'))
+  }
+  useEffect(refreshAllowance,[])
   const payload=JSON.stringify(Object.fromEntries(Object.entries(fields).filter(([k,v])=>v&&selected.includes(k))))
   useEffect(()=>estimate(undefined),[payload,photos,search])
   async function run(){
@@ -57,22 +60,27 @@ export function Review({item,fields,apply}:Props){
         estimate(await post<Estimate>('quote',{fields:JSON.parse(payload),images,search}))
       }else{
         estimate(undefined)
-        const result=await post<Report>('check',{ticket:quote.ticket})
-        review(result);mark([])
+        try{
+          const result=await post<Report>('check',{ticket:quote.ticket})
+          review(result);mark([])
+        }finally{refreshAllowance()}
       }
     }catch(e){fail(e instanceof Error?e.message:'Research failed.')}
     finally{inflight.current=false;wait(false)}
   }
   return <section className="review">
-    <button type="button" className="ai-toggle" disabled={busy} aria-expanded={expanded} onClick={()=>expand(!expanded)}>
+    <button type="button" className="ai-toggle" disabled={busy} aria-expanded={expanded} onClick={()=>{
+        if(!expanded&&(!config||config.count>=config.daily)){fail('');refreshAllowance()}
+        expand(!expanded)
+      }}>
       <Sparkles/> Research with AI <span>{!config?'…':!config.enabled?'Off':expanded?'Close':'Review inputs'}</span>
     </button>
     {expanded&&<>
-    {!config?<p>Checking settings…</p>:!config.enabled?
+    {!config?(error?null:<p>Checking settings…</p>):!config.enabled?
       <p>AI is off. Saving is free of AI charges. No photos or details are sent to an AI provider.</p>:
       <>
         {simulated&&<p>Local simulation. Suggestions are examples. No external calls or charges.</p>}
-        <p>{config.model} · {config.count} of {config.daily} daily requests used. Only send public markings. Exclude private labels and serial numbers.</p>
+        <p>{config.model} · {config.count} of {config.daily} {recipient==='Azure OpenAI'?'shared ':''}daily lookups used. Resets at midnight UTC. Only send public markings. Exclude private labels and serial numbers.</p>
         <fieldset disabled={busy}>
           <legend>Choose what to share with {recipient}</legend>
           {Object.entries(fields).filter(([,v])=>v.trim()).map(([k,v])=>
@@ -83,10 +91,10 @@ export function Review({item,fields,apply}:Props){
               disabled={!photos.includes(p)&&photos.length>=2} onChange={()=>choose(toggle(photos,p))}/> Photo {i+1}</label>)}</div>
           <small>Up to two reduced JPEGs. Text visible in a photo is shared too.</small>
           {config.search&&<label className="tick"><input type="checkbox" checked={search}
-            onChange={()=>web(!search)}/>{simulated?'Simulate web search':'Allow paid web search for specs, datasheets, manuals and drivers'}
+            onChange={()=>web(!search)}/>{simulated?'Simulate web search':'Search the web for specs, datasheets, manuals and drivers (paid).'}
             {recipient==='Azure OpenAI'&&<small>Public search terms go to Microsoft Web IQ and may leave Azure’s data boundary.</small>}</label>}
         </fieldset>
-        {quote&&<p role="status">{simulated?'Simulated':'Estimated'} USD ${quote.estimate.toFixed(5)} for {photos.length} photos, {selected.length} fields and {search?'a web search':'no web search'}. The estimate allows for 1,500 output tokens. {search?'Assumes one billable search. A tool call can generate multiple requests.':'Actual usage varies.'} Approval expires after three minutes.</p>}
+        {quote&&<p role="status">{simulated?'Simulated':'Estimated'} USD ${quote.estimate.toFixed(5)} for {photos.length} photos, {selected.length} fields and {search?'a web search':'no web search'}. The estimate includes up to 1,500 output tokens. An approved attempt counts even if it fails. {search?'Assumes three billable searches per tool call. Actual usage varies.':'Actual usage varies.'} Approval expires after three minutes.</p>}
         <button type="button" disabled={busy||(!photos.length&&!selected.length)||config.count>=config.daily} onClick={run}>
           {busy?'Working…':quote?(simulated?'Run simulation':'Approve and send to '+recipient):'Estimate cost locally'}</button>
       </>}
@@ -101,7 +109,7 @@ export function Review({item,fields,apply}:Props){
       {!results.suggestions.length&&<p>No extra details suggested.</p>}
       {results.sources.map(url=><div key={url}><a href={url} target="_blank" rel="noreferrer">{new URL(url).hostname} <ExternalLink/></a>
         <button type="button" onClick={()=>apply('sources',url)}>Add reference</button></div>)}
-      <small>{results.inputTokens} input tokens · {results.outputTokens} output tokens</small>
+      <small>{results.inputTokens} input tokens · {results.outputTokens} output tokens{!!results.searchRequests&&<> · {results.searchRequests} web requests</>}</small>
     </>}
     </>}
   </section>

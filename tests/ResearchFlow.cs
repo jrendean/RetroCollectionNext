@@ -76,6 +76,7 @@ internal static class ResearchFlow
             var data=await request.Content!.ReadFromJsonAsync<JsonElement>(token);
             Assert.False(data.GetProperty("store").GetBoolean());
             Assert.Equal(1,data.GetProperty("max_tool_calls").GetInt32());
+            Assert.Equal("required",data.GetProperty("tool_choice").GetString());
             if(++Calls>1)throw new HttpRequestException("private error");
             var text=JsonSerializer.Serialize(new[]{new {field="model",value="486DX",confidence="high",evidence="Package"}});
             return new(HttpStatusCode.OK){Content=JsonContent.Create(new{

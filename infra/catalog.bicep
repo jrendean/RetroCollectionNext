@@ -60,6 +60,22 @@ module rights 'modules/blob-role.bicep' = {
     principalId: identity.outputs.principalId
   }
 }
+module research 'modules/research.bicep' = {
+  name: 'catalog-ai-nano'
+  params: {
+    accountName: 'ai-${siteName}'
+    appPrincipalId: identity.outputs.principalId
+    developerId: owner
+  }
+}
+module counter 'modules/research-quota.bicep' = {
+  name: 'catalog-research-meter'
+  params: {
+    counterName: 'quota${suffix}'
+    appPrincipalId: identity.outputs.principalId
+    developerId: owner
+  }
+}
 resource plan 'Microsoft.Web/serverfarms@2024-11-01' = {
   name: 'plan-${suffix}'
   location: location
@@ -77,11 +93,12 @@ var appSettings = [
   { name: 'AZURE_CLIENT_ID', value: identity.outputs.clientId }
   { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
   { name: 'Research__Provider', value: 'AzureOpenAI' }
-  { name: 'Research__AzureResourceName', value: '' }
-  { name: 'Research__Deployment', value: 'gpt-5-nano' }
-  { name: 'Research__Enabled', value: 'false' }
-  { name: 'Research__CallsPerDay', value: '0' }
-  { name: 'Research__AllowSearch', value: 'false' }
+  { name: 'Research__AzureResourceName', value: research.outputs.resourceName }
+  { name: 'Research__QuotaAccount', value: counter.outputs.name }
+  { name: 'Research__Deployment', value: research.outputs.deploymentName }
+  { name: 'Research__Enabled', value: 'true' }
+  { name: 'Research__CallsPerDay', value: '5' }
+  { name: 'Research__AllowSearch', value: 'true' }
     { name: 'PublicHost', value: empty(verifiedHost) ? host : verifiedHost }
     { name: 'WEBSITE_RUN_FROM_PACKAGE', value: '1' }
     { name: 'ASPNETCORE_FORWARDEDHEADERS_ENABLED', value: 'false' }
