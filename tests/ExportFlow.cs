@@ -111,6 +111,8 @@ internal static class ExportFlow
             await using var output=await script.OpenAsync();
             output.SetLength(0);
             await output.WriteAsync("THROW 51009, 'This script must not be run.', 1;"u8.ToArray());
+            // An incompressible ignored entry exercises disk buffering even with tiny test photos.
+            await output.WriteAsync(System.Security.Cryptography.RandomNumberGenerator.GetBytes(150000));
         }
         return browserFixture.ToArray();
     }

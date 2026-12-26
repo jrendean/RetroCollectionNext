@@ -46,11 +46,11 @@ public static class CatalogImport
             try{
                 var limit=ctx.Features.Get<IHttpMaxRequestBodySizeFeature>();
                 if(limit is { IsReadOnly:false })limit.MaxRequestBodySize=MaxZip;
-                await using var file=new FileStream(Path.Combine(Path.GetTempPath(),Path.GetRandomFileName()),
-                    FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,65536,FileOptions.Asynchronous|FileOptions.DeleteOnClose);
-                await req.Body.CopyToAsync(file,ctx.RequestAborted);
-                file.Position=0;
-                return await Restore(file,db,store,ctx.RequestAborted);
+                // ZIP needs random access. ASP.NET owns the spill file and removes it at request end.
+                req.EnableBuffering(bufferThreshold:128*1024,bufferLimit:MaxZip);
+                await req.Body.CopyToAsync(Stream.Null,ctx.RequestAborted);
+                req.Body.Position=0;
+                return await Restore(req.Body,db,store,ctx.RequestAborted);
             }catch(Exception ex) when(ex is InvalidDataException or JsonException or EndOfStreamException or SqlException){
                 return Results.BadRequest("The ZIP is incomplete, damaged or incompatible. Choose an intact RetroCollection export.");
             }catch(RequestFailedException){
