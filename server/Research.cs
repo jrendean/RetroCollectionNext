@@ -11,7 +11,8 @@ public record Report(List<Suggestion> Suggestions,List<string> Sources,int Input
 public sealed class Research(IConfiguration config, ResearchProvider provider, IHttpClientFactory factory, ILogger<Research> logger)
 {
     private const int OutputAllowance=1500;
-    private readonly int daily=Math.Clamp(config.GetValue("Research:CallsPerDay",5),0,5);
+    private const int MaxDailyApprovals=15;
+    private readonly int daily=Math.Clamp(config.GetValue("Research:CallsPerDay",MaxDailyApprovals),0,MaxDailyApprovals);
     private readonly bool search=config.GetValue<bool>("Research:AllowSearch");
     private readonly Dictionary<Guid,Quote> pending=new();
     private sealed record Quote(int Id,DateTime Expires,string Version,ReviewInput Input);
@@ -109,7 +110,7 @@ public sealed class Research(IConfiguration config, ResearchProvider provider, I
             if(provider.Quota!=null&&!await provider.Quota.Reserve(run.CreatedUtc,daily,cancellation)){
                 run.Outcome="Blocked";
                 await db.SaveChangesAsync();
-                return Results.Conflict("Five shared lookups used. Resets at midnight UTC.");
+                return Results.Conflict("Daily AI request limit reached. Resets at midnight UTC.");
             }
             var response=await Analyze(quote.Input,cancellation);
             run.Outcome="Completed";
