@@ -14,7 +14,19 @@ if (!workspace.folders.some(folder => folder.path === '.') || workspace.settings
   throw Error('Open the repo root and select the tracked solution in the VS Code workspace.')
 
 const projects = files.filter(file => file.endsWith('.csproj'))
-const roots = projects.map(file => posix.dirname(file) + '/')
+const included = new Set([...projects, solution])
+for (const project of projects) {
+  // Web SDK exclusions differ from the regular SDK. Ask MSBuild which paths are visible.
+  const directory = posix.dirname(project)
+  const result = execFileSync('dotnet', ['msbuild', project, '-nologo', '-verbosity:quiet',
+    '-getItem:Compile,Content,None,EmbeddedResource'], {cwd:root, encoding:'utf8', maxBuffer:32*1024*1024})
+  const { Items } = JSON.parse(result)
+  for (const { Identity } of Object.values(Items).flat()) {
+    const file = posix.join(directory, Identity.replaceAll('\\','/'))
+    // Linked resources outside the project also belong in their original folder.
+    if (file.startsWith(directory + '/')) included.add(file)
+  }
+}
 const folders = new Map()
 function folder(name) {
   if (!folders.has(name)) {
@@ -25,8 +37,7 @@ function folder(name) {
   return folders.get(name)
 }
 for (const file of files) {
-  // SDK projects already include their own files. Use only versioned paths for solution items.
-  if (file === solution || roots.some(prefix => file.startsWith(prefix))) continue
+  if (included.has(file)) continue
   const directory = posix.dirname(file)
   folder(directory === '.' ? 'Workspace' : directory).push(file)
 }
