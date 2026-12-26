@@ -14,7 +14,7 @@ A successful main run produces a release ZIP. The production job checks the curr
 
 Open **RetroCollectionNext.slnx** in Visual Studio with .NET 10 support. The solution contains the Aspire AppHost, ASP.NET Core API, tests, and solution folders for React and infrastructure. In VS Code open **RetroCollectionNext.code-workspace** or run `code .` here. Edit React in `web/src`. The build writes compiled assets to `server/wwwroot`.
 
-VS Code opens the whole tree and the .NET SDK discovers project files automatically. After staging additions, moves or deletions, run **Tasks → Run Task → Sync solution files** in the workspace or `node infra/sync-solution.mjs` from the root. Stage the updated solution. Verification checks the solution against Git and checks the workspace root and default solution.
+VS Code opens the whole tree. The sync task reads MSBuild’s file list for each SDK project and adds remaining tracked files as solution items. After staging additions, moves or deletions, run **Tasks → Run Task → Sync solution files** in the workspace or `node infra/sync-solution.mjs` from the root. Stage any solution changes. Verification checks the solution against Git and checks the workspace root and default solution.
 
 ## Private catalog backup
 
