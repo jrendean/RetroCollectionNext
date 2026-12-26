@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Azure.Storage.Blobs;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.SqlClient;
@@ -58,22 +57,5 @@ public sealed class BrowserTests
         }
         await app.StopAsync();
         await ResearchFlow.Verify(sql.ConnectionString);
-        // Existing markers survive the higher cap. Competing clients must not claim the same slot.
-        var options=new BlobClientOptions(BlobClientOptions.ServiceVersion.V2024_11_04);
-        var container=new BlobContainerClient(photos,"quota-"+Guid.NewGuid().ToString("N"),options);
-        await container.CreateAsync();
-        var day=DateTime.UtcNow.Date;
-        var quota=new ResearchQuota(container);
-        Assert.Equal(0,await quota.Used(day,default));
-        for(int slot=1;slot<=5;slot++)
-            Assert.True(await quota.Reserve(day,5,default));
-        Assert.False(await quota.Reserve(day,5,default));
-        var attempts=await Task.WhenAll(Enumerable.Range(0,14).Select(_=>
-            new ResearchQuota(container).Reserve(day,15,default)));
-        Assert.Equal(10,attempts.Count(ok=>ok));
-        Assert.Equal(15,await quota.Used(day,default));
-        Assert.False(await quota.Reserve(day,15,default));
-        Assert.Equal(0,await quota.Used(day.AddDays(1),default));
-        Assert.True(await quota.Reserve(day.AddDays(1),15,default));
     }
 }

@@ -81,12 +81,11 @@ const entries=Array.from(service.matchAll(/name: '([\w_]+)'\s+value: (.+)/g),m=>
 const fields={'ConnectionStrings__Catalog':'sql.outputs.fqdn','ConnectionStrings__photos':'storage.outputs.blobEndpoint',
  Entra__Owner:'owner',Entra__Tenant:'subscription().tenantId',Entra__Client:'client',AZURE_CLIENT_ID:'identity.outputs.clientId',
  ASPNETCORE_ENVIRONMENT:"'Production'",
- Research__Provider:"'AzureOpenAI'",Research__AzureResourceName:"''",Research__QuotaAccount:"''",Research__Deployment:"'catalog-nano'",
+ Research__Provider:"'AzureOpenAI'",Research__AzureResourceName:"''",Research__Deployment:"'catalog-nano'",
  Research__Enabled:"'false'",Research__CallsPerDay:"'0'",Research__AllowSearch:"'false'"}
 const live=new Map([
   ['Research__AzureResourceName','research.outputs.resourceName'],
   ['Research__Deployment','research.outputs.deploymentName'],
-  ['Research__QuotaAccount','counter.outputs.name'],
   ['Research__Enabled',"'true'"],['Research__CallsPerDay',"'15'"],['Research__AllowSearch',"'true'"]
 ])
 const emitted=Object.entries(fields).map(([name,expression])=>{

@@ -26,7 +26,7 @@ internal static class ResearchFlow
         builder.Configuration["Research:Enabled"]="true";
         builder.Configuration["Research:Provider"]=simulate?"Simulation":"OpenAI";
         builder.Configuration["Research:ApiKey"]="mock";
-        builder.Configuration["Research:CallsPerDay"]="2";
+        builder.Configuration["Research:CallsPerDay"]=simulate?"2":"15";
         builder.Configuration["Research:AllowSearch"]="true";
         builder.Services.AddDbContext<Catalog>(o=>o.UseSqlServer(connection));
         var provider=new FakeProvider();
@@ -59,25 +59,50 @@ internal static class ResearchFlow
         using var failure=await api.PostAsJsonAsync(path+"check",await Quote());
         Assert.Equal(HttpStatusCode.BadRequest,failure.StatusCode);
         Assert.DoesNotContain("private error",await failure.Content.ReadAsStringAsync());
-        using var blocked=await api.PostAsJsonAsync(path+"check",await Quote());
-        Assert.Equal(HttpStatusCode.Conflict,blocked.StatusCode);
-        Assert.Equal(2,provider.Calls);
+
         using var scope=app.Services.CreateScope();
         var db=scope.ServiceProvider.GetRequiredService<Catalog>();
         Assert.Equal(2,await db.ResearchRuns.CountAsync(r=>r.ItemId==null&&r.Mode!="Simulation"));
+        async Task<int> Used(){
+            var status=await api.GetFromJsonAsync<JsonElement>(path.TrimEnd('/'));
+            Assert.Equal(15,status.GetProperty("daily").GetInt32());
+            return status.GetProperty("count").GetInt32();
+        }
+        // The simulation, prior UTC day and legacy blocked attempts must not be charged.
+        var today=DateTime.UtcNow.Date;
+        db.Add(new ResearchRun {Id=Guid.NewGuid(),CreatedUtc=today.AddTicks(-1),Mode="Web",Outcome="Completed"});
+        db.Add(new ResearchRun {Id=Guid.NewGuid(),Mode="Identify",Outcome="Blocked"});
+        await db.SaveChangesAsync();
+        Assert.Equal(2,await Used()); // one completed, one failed
+        for(int i=0;i<12;i++)
+            db.Add(new ResearchRun {Id=Guid.NewGuid(),CreatedUtc=today,Mode="Identify"});
+        await db.SaveChangesAsync();
+        Assert.Equal(14,await Used());
+
+        // Competing approvals use independent SQL connections. Only one can reach the fake provider.
+        var tickets=await Task.WhenAll(Enumerable.Range(0,6).Select(_=>Quote()));
+        var results=await Task.WhenAll(tickets.Select(async ticket=>{
+            using var response=await api.PostAsJsonAsync(path+"check",ticket);
+            return response.StatusCode;
+        }));
+        Assert.Equal(1,results.Count(code=>code==HttpStatusCode.BadRequest));
+        Assert.Equal(5,results.Count(code=>code==HttpStatusCode.Conflict));
+        Assert.Equal(3,provider.Calls);
+        Assert.Equal(15,await Used());
         Assert.DoesNotContain(await db.Drafts.ToListAsync(),d=>!d.InInventory);
     }
 
     private sealed class FakeProvider : HttpMessageHandler
     {
-        public int Calls {get;private set;}
+        private int calls;
+        public int Calls=>Volatile.Read(ref calls);
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token){
             Assert.Equal("api.openai.com",request.RequestUri!.Host);
             var data=await request.Content!.ReadFromJsonAsync<JsonElement>(token);
             Assert.False(data.GetProperty("store").GetBoolean());
             Assert.Equal(1,data.GetProperty("max_tool_calls").GetInt32());
             Assert.Equal("required",data.GetProperty("tool_choice").GetString());
-            if(++Calls>1)throw new HttpRequestException("private error");
+            if(Interlocked.Increment(ref calls)>1)throw new HttpRequestException("private error");
             var text=JsonSerializer.Serialize(new[]{new {field="model",value="486DX",confidence="high",evidence="Package"}});
             return new(HttpStatusCode.OK){Content=JsonContent.Create(new{
                 output=new[]{new {content=new[]{new{text}}}},usage=new{input_tokens=100,output_tokens=10}

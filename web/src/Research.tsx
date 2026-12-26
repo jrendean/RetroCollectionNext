@@ -80,7 +80,7 @@ export function Review({item,fields,apply}:Props){
       <p>AI is off. Saving is free of AI charges. No photos or details are sent to an AI provider.</p>:
       <>
         {simulated&&<p>Local simulation. Suggestions are examples. No external calls or charges.</p>}
-        <p>{config.model} · {config.count} of {config.daily} {recipient==='Azure OpenAI'?'shared ':''}daily lookups used. Resets at midnight UTC. Only send public markings. Exclude private labels and serial numbers.</p>
+        <p>{config.model} · {config.count} of {config.daily} daily lookups used. Resets at midnight UTC. Only send public markings. Exclude private labels and serial numbers.</p>
         <fieldset disabled={busy}>
           <legend>Choose what to share with {recipient}</legend>
           {Object.entries(fields).filter(([,v])=>v.trim()).map(([k,v])=>

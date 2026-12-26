@@ -51,7 +51,6 @@ void ResearchSetting(string name,string fallback)
 ResearchSetting("Provider","AzureOpenAI");
 ResearchSetting("AzureResourceName","");
 ResearchSetting("Deployment","catalog-nano");
-ResearchSetting("QuotaAccount","");
 ResearchSetting("Enabled","false");
 ResearchSetting("CallsPerDay","0");
 ResearchSetting("AllowSearch","false");
