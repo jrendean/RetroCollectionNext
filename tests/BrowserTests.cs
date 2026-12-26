@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Azure.Storage.Blobs;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.SqlClient;
@@ -58,7 +59,8 @@ public sealed class BrowserTests
         await app.StopAsync();
         await ResearchFlow.Verify(sql.ConnectionString);
         // Two independent clients (cloud and Aspire) race for the same last slot.
-        var container=new Azure.Storage.Blobs.BlobContainerClient(photos,"quota-"+Guid.NewGuid().ToString("N"));
+        var options=new BlobClientOptions(BlobClientOptions.ServiceVersion.V2024_11_04);
+        var container=new BlobContainerClient(photos,"quota-"+Guid.NewGuid().ToString("N"),options);
         await container.CreateAsync();
         var day=DateTime.UtcNow.Date;
         var quota=new ResearchQuota(container);
