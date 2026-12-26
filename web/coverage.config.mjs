@@ -1,6 +1,6 @@
 import {createInstrumenter} from 'istanbul-lib-instrument'
 import {relative, resolve} from 'node:path'
-import {defineConfig, transformWithEsbuild} from 'vite'
+import {defineConfig, transformWithOxc} from 'vite'
 
 // Test build only. Keep the production Vite configuration and publish tree clean.
 export default defineConfig({
@@ -11,7 +11,7 @@ export default defineConfig({
     async transform(code,id){
       const file=relative(resolve(import.meta.dirname,'src'),id).replaceAll('\\','/')
       if(file.startsWith('..') || !/\.tsx?$/.test(file))return
-      const {code:js}=await transformWithEsbuild(code,id,{jsx:'automatic',target:'esnext'})
+      const {code:js}=await transformWithOxc(code,id,{jsx:{runtime:'automatic'},target:'esnext'})
       const meter=createInstrumenter({esModules:true,compact:false,autoWrap:false,coverageGlobalScope:'globalThis',coverageGlobalScopeFunc:false})
       return meter.instrumentSync(js,file)
     }
