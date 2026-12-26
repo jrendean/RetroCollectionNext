@@ -45,9 +45,9 @@ jobs:
           $ErrorActionPreference='Stop'
           $env:MSSQL_SA_PASSWORD="Ci!9"+[guid]::NewGuid().ToString('N')
           Write-Host "::add-mask::$env:MSSQL_SA_PASSWORD"
-          docker run -d --name catalog-sql -p 127.0.0.1:1433:1433 -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD mcr.microsoft.com/mssql/server@sha256:f30bcdd9ede0bc9edcea5423ce88a9aa1d67dd9ff91d0fd69b137a902b27acbb
+          docker run -d --name catalog-sql -p 127.0.0.1:1433:1433 -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04@sha256:4402d880dd4c34bfa7d8705e56a86cd6c88da80a1f6bbbe741f999e76264a090
           if($LASTEXITCODE){throw 'SQL start failed'}
-          docker run -d --name catalog-blobs -p 127.0.0.1:10000:10000 mcr.microsoft.com/azure-storage/azurite@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec
+          docker run -d --name catalog-blobs -p 127.0.0.1:10000:10000 mcr.microsoft.com/azure-storage/azurite:3.37.0@sha256:f9791d0a0613e93057c06ae31f7ac0c0222f0530590e67e020b0986c66a36fa6
           if($LASTEXITCODE){throw 'Blob emulator start failed'}
           for($attempt=0;$attempt -lt 45;$attempt++){
             docker exec catalog-sql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P $env:MSSQL_SA_PASSWORD -Q "SELECT 1" -l 2 *> $null
