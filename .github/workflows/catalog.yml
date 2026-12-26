@@ -4,6 +4,8 @@ on:
     branches: [main]
   push:
     branches: [main]
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
 
 permissions:
@@ -30,9 +32,9 @@ jobs:
           package-manager-cache: false
       - name: Restore and audit locked dependencies
         run: |
-          dotnet restore RetroCollectionNext.slnx --locked-mode -p:NuGetAuditMode=all -p:TreatWarningsAsErrors=true
+          dotnet restore RetroCollectionNext.slnx --locked-mode -p:NuGetAudit=true -p:NuGetAuditLevel=low -p:NuGetAuditMode=all -p:TreatWarningsAsErrors=true
           npm --prefix web ci --ignore-scripts
-          npm --prefix web audit --audit-level=moderate
+          npm --prefix web audit --include=dev --audit-level=low
       - name: Build solution and browser tests
         run: |
           dotnet build RetroCollectionNext.slnx --no-restore -c Release -warnaserror

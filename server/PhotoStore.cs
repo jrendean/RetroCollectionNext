@@ -34,15 +34,43 @@ public sealed class PhotoStore
         // Import only catalogued files from the earlier local trial. Keep the originals intact.
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "RetroCollectionNext","photos");
-        if (!Directory.Exists(root)) return;
+        // A redirected local application-data directory must not enable imports from another account.
+        var profile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if(!Path.IsPathFullyQualified(profile)||!Path.IsPathFullyQualified(root))return;
+        var allowed=Path.TrimEndingDirectorySeparator(Path.GetFullPath(profile))+Path.DirectorySeparatorChar;
+        root=Path.GetFullPath(root);
+        if(!root.StartsWith(allowed,StringComparison.Ordinal)||!Directory.Exists(root))return;
+        var relative=Path.GetRelativePath(profile,root);
+        foreach(var segment in relative.Split(Path.DirectorySeparatorChar)){
+            profile=Path.Combine(profile,Path.GetFileName(segment));
+            if((File.GetAttributes(profile)&FileAttributes.ReparsePoint)!=0)return;
+        }
         var rows = await db.Drafts.AsNoTracking().Select(x=>new { x.RequestId,x.Photos }).ToListAsync();
-        foreach (var row in rows)
-        foreach (var file in row.Photos.Split(',')) {
-            if (Path.GetFileName(file)!=file || !Capture.Formats.ContainsKey(Path.GetExtension(file))) continue;
-            var path = Path.Combine(root,row.RequestId.ToString("N"),file);
-            if (!File.Exists(path) || await Blob(row.RequestId,file).ExistsAsync()) continue;
-            await using var source = File.OpenRead(path);
-            await Write(row.RequestId,file,source);
+        var catalogued=rows.ToDictionary(r=>r.RequestId,
+            r=>r.Photos.Split(',',StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal));
+        foreach(var (id,path) in LocalOriginals(root,catalogued)){
+            if(!Path.GetFullPath(path).StartsWith(root+Path.DirectorySeparatorChar,StringComparison.Ordinal))continue;
+            var file=Path.GetFileName(path);
+            if(await Blob(id,file).ExistsAsync()) continue;
+            await using var source=File.OpenRead(path);
+            await Write(id,file,source);
+        }
+    }
+
+    // A legacy catalog can select an existing file by name. Only the filesystem supplies paths.
+    public static IEnumerable<(Guid Id,string Path)> LocalOriginals(
+        string root,IReadOnlyDictionary<Guid,HashSet<string>> catalogued)
+    {
+        var options=new EnumerationOptions { RecurseSubdirectories=false, AttributesToSkip=FileAttributes.ReparsePoint };
+        var directory=new DirectoryInfo(root);
+        if((directory.Attributes&FileAttributes.ReparsePoint)!=0)yield break;
+        foreach(var folder in directory.EnumerateDirectories("*",options)){
+            if(!Guid.TryParseExact(folder.Name,"N",out var id) ||
+                !catalogued.TryGetValue(id,out var files))continue;
+            foreach(var photo in folder.EnumerateFiles("*",options)){
+                if(files.Contains(photo.Name) && Capture.Formats.ContainsKey(photo.Extension))
+                    yield return (id,photo.FullName);
+            }
         }
     }
 

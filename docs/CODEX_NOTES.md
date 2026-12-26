@@ -23,3 +23,9 @@
 - Run the same dependency, build, test and packaging checks as [Catalog CI](../.github/workflows/catalog.yml). Fail on missing results, vulnerable dependencies or a failed gate. Prefer small targeted checks while iterating. Verify the actual release layout and document untested behavior.
 - Protect main, require the Verify check, review workflow/permissions changes closely and keep deploy access main-only. Use immutable action references, limited job permissions, short-lived OIDC and a site-scoped identity. Pull requests cannot deploy. Never pass production credentials to test code.
 - Verify deploy status, health and anonymous access denial on both hosts. Ship application code only through the workflow. Plan and rehearse compatible schema changes, backups, data recovery, credential rotations and infrastructure changes separately with explicit owner authorization. Keep a known working release for rollback. If deployment fails, stop the rollout, investigate and restore a compatible version through the tested path.
+
+## Public repository rules
+
+Review every public pull request and workflow change as untrusted. Keep credentials, self-hosted runners and cloud identities out of fork checks. Approve external workflows only after inspecting source, dependencies and job permissions. Never run pull_request_target on contributor code. Retain the protected production environment and the main-only release check. Never print tokens or upload raw workflow logs, browser traces, subject claims or local catalogs.
+
+Use the [security checks](../.github/workflows/security.yml) on pull requests, main and the daily schedule. Resolve advisory findings through focused package and lockfile updates. Both low-severity advisories and unavailable feeds block validation. For a real credential incident, revoke or rotate first, then use private reporting and follow GitHub's history-removal guidance. Include evidence of remediation without copying the credential.
