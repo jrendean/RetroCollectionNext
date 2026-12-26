@@ -13,7 +13,7 @@ export async function request(path: string, options: RequestInit = {}) {
   const response = await fetch('/api/'+path, {
     ...options, headers:{'X-Retro':'capture', ...options.headers}
   })
-  if (response.status === 401) throw new Error('Enter the pairing code from the PC.')
+  if (response.status === 401) throw new Error('Your sign-in expired. Reload the page to sign in again.')
   if (response.status === 429) throw new Error('Too many attempts. Try again in a minute.')
   if (response.status === 413) throw new Error('Choose fewer photos and try again.')
   if (!response.ok) throw new Error([400,409].includes(response.status) ? await response.text() : 'The PC could not complete that request. Try again.')

@@ -3,8 +3,6 @@ const {request}=require('playwright-core')
 const {launch,snapshot}=require('./browser.cjs')
 const assert=require("node:assert/strict")
 const root='https://127.0.0.1:7744'
-const code=process.env.CATALOG_TEST_CODE
-assert(/^\d{8}$/.test(code||''),'Set CATALOG_TEST_CODE to the isolated capture PIN')
 const headers={'X-Retro':'capture'}
 const create=async()=>request.newContext({baseURL:root,ignoreHTTPSErrors:true,extraHTTPHeaders:headers})
 const token=Date.now().toString()
@@ -20,10 +18,14 @@ async function check(){
  const api=await create()
  let browser
  try{
-   await status(await anon.get('/api/drafts'),401)
-   await status(await anon.post('/api/pair',{headers:{'X-Pair-Code':code}}),403)
-   assert([401,404,405].includes((await anon.get('/api/pair')).status()))
-   await status(await api.post('/api/pair',{headers:{'X-Pair-Code':code}}),204)
+   // A fresh device has no cookies. The loopback test service opens immediately.
+   const access=await status(await anon.get('/api/access'),200)
+   assert.equal(access.local,true)
+   await status(await anon.get('/api/items'),200)
+   await status(await anon.post('/api/items'),403)
+   await status(await anon.get('/api/items',{headers:{'Sec-Fetch-Site':'cross-site'}}),403)
+   await status(await anon.get('/api/items',{headers:{Host:'untrusted.example'}}),400)
+   await status(await api.post('/api/pair'),404)
    const config=await status(await api.get('/api/research'),200)
    assert.equal(config.enabled,false)
    const random=()=>crypto.randomUUID()
@@ -40,7 +42,7 @@ async function check(){
    const move=(d,p,slot='',location='')=>api.post(item(d)+'/move',{headers:version(d),data:{parent:p?.id??null,slot,location}})
    const read=d=>api.get(item(d)).then(r=>status(r,200))
    const cpu=await make('CPU')
-   await status(await anon.get(cpu.photos[0]),401)
+   assert((await (await anon.get(cpu.photos[0])).body()).equals(sample.buffer))
    assert((await (await api.get(cpu.photos[0])).body()).equals(sample.buffer))
    await status(await api.post('/api/drafts',{multipart:{collection:'PC',requestId:random(),photos:{...sample,buffer:Buffer.alloc(90)}}}),400)
    await status(await api.post(item(cpu)+'/research/quote',{data:{fields:{model:'486'},images:[],search:false}}),400)
@@ -77,7 +79,7 @@ async function check(){
    assert(history.some(x=>x.description.includes(board.id)))
    await status(await api.post(item(proc)+'/history',{data:{text:'POST passed'}}),204)
    assert.equal((await read(proc)).details.specs.Clock,'66 MHz')
-   console.log('SQL and private blob API passed: auth, CSRF, media, retries, stale edits, inventory, systems, sockets, history, AI off')
+   console.log('SQL and private blob API passed: local access, CSRF, media, retries, stale edits, inventory, systems, sockets, history, AI off')
    browser=await launch()
    for(const width of [390,820,1280]){
      const ctx=await browser.newContext({ignoreHTTPSErrors:true,hasTouch:true,viewport:{width,height:920}})
@@ -88,8 +90,7 @@ async function check(){
      const click=name=>page.getByRole('button',{name,exact:true}).first().click()
      const fits=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth))
      await page.goto(root)
-     await page.locator('[name=code]').fill(code)
-     await page.locator('form button').click()
+     assert.equal(await page.locator('[name=code]').count(),0)
      await page.getByRole('heading',{name:'My collections'}).waitFor()
      await snapshot(page)
      await fits()
