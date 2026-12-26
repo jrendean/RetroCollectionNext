@@ -35,6 +35,12 @@ The importer accepts the schema 3 backup format up to 16 GiB, with a 64 MiB cata
 
 Import requires empty storage. If another import, edits or leftover files block it, start a fresh sandbox. After an interrupted connection, reopen the same sandbox and check its contents first. Keep your original ZIP.
 
+## Item provenance
+
+Open a physical item and choose **History**. Creation, most recent modification and service activity show local dates and times. UTC and creator/editor labels are server assigned. Azure uses the authenticated owner’s display name, falling back to **Catalog owner**. The unsigned PC trial and named sandboxes show their environment because there is no individual login there. Original creator and editor information survives ZIP export and local restoration.
+
+The research summary distinguishes completed lookups, failed attempts and local simulations. **AI suggestions saved** shows the most recent Save that retained a reviewed field or source from a completed real lookup. A lookup can be rejected. A cancelled form, removed suggestion or simulation cannot set this date. The API checks the successful run and item or new request ID. The catalog keeps usage metadata and your saved values. Older records retain the creation date, existing history and linked research outcomes. Missing authors, edits or suggestion acceptance remain unknown. A new approval for an unsaved form links to that record only on successful creation.
+
 ## Cataloging
 
 Use **Add item** in a collection for its compatible types, or start from the home page to pick any type. A capacitor selects Electronic components. A game cartridge selects Video games. A shared part such as a CPU keeps your chosen computer collection. Clear the type to change families. Older mismatches are corrected in the form for review when you edit. Existing records keep their original data until Save.

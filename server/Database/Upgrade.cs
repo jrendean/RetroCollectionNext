@@ -78,6 +78,19 @@ internal static class Upgrade
               INSERT dbo.CatalogVersions(Version) VALUES(3);
             END
             """);
+        // Older records retain NULL where the previous release had no attribution evidence.
+        await db.Database.ExecuteSqlRawAsync("""
+            IF NOT EXISTS (SELECT 1 FROM dbo.CatalogVersions WHERE Version=4)
+            BEGIN
+              IF COL_LENGTH('dbo.Drafts','CreatedBy') IS NULL ALTER TABLE dbo.Drafts ADD CreatedBy nvarchar(128) NULL;
+              IF COL_LENGTH('dbo.Drafts','ModifiedBy') IS NULL ALTER TABLE dbo.Drafts ADD ModifiedBy nvarchar(128) NULL;
+              IF COL_LENGTH('dbo.Drafts','ModifiedUtc') IS NULL ALTER TABLE dbo.Drafts ADD ModifiedUtc datetime2(7) NULL;
+              IF COL_LENGTH('dbo.Movements','Actor') IS NULL ALTER TABLE dbo.Movements ADD Actor nvarchar(128) NULL;
+              IF COL_LENGTH('dbo.ResearchRuns','PendingKey') IS NULL ALTER TABLE dbo.ResearchRuns ADD PendingKey uniqueidentifier NULL;
+              IF COL_LENGTH('dbo.ResearchRuns','AppliedUtc') IS NULL ALTER TABLE dbo.ResearchRuns ADD AppliedUtc datetime2(7) NULL;
+              INSERT dbo.CatalogVersions(Version) VALUES(4);
+            END
+            """);
         await transaction.CommitAsync();
     }
 }

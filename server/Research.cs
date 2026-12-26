@@ -2,7 +2,7 @@ using Azure.Identity;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
-public record ReviewInput(Dictionary<string,string> Fields,string[] Images,bool Search);
+public record ReviewInput(Dictionary<string,string> Fields,string[] Images,bool Search,Guid? RequestId=null);
 public record Approval(Guid Ticket);
 public record Suggestion(string Field,string Value,string Evidence,string Confidence);
 public record Report(List<Suggestion> Suggestions,List<string> Sources,int InputTokens,int OutputTokens,int SearchRequests=0);
@@ -59,6 +59,22 @@ public sealed class Research(IConfiguration config, ResearchProvider provider, I
         app.MapPost("/api/research/check",(Approval data,Catalog db,CancellationToken ct)=>Run(0,data,db,ct));
     }
 
+    // The editor reports which reviewed answers survived Save. Verify the server-side run,
+    // its outcome and its scope before linking it. No model responses are retained.
+    public static async Task Link(Catalog db,Draft row,Guid[]? accepted)
+    {
+        var chosen=accepted??[];
+        if(row.Id!=0 && chosen.Length==0)return;
+        var runs=row.Id==0
+            ? await db.ResearchRuns.Where(r=>r.ItemId==null && r.PendingKey==row.RequestId).ToListAsync()
+            : await db.ResearchRuns.Where(r=>r.ItemId==row.Id && chosen.Contains(r.Id)).ToListAsync();
+        foreach(var run in runs){
+            run.Item=row;
+            run.PendingKey=null;
+            if(run.Outcome=="Completed" && chosen.Contains(run.Id))run.AppliedUtc??=DateTime.UtcNow;
+        }
+    }
+
     private async Task<IResult> Estimate(int id,ReviewInput data,Catalog db,HttpContext ctx)
     {
         if(!provider.Enabled||daily==0||data.Search&&!search)return Results.BadRequest("Research is disabled.");
@@ -86,7 +102,8 @@ public sealed class Research(IConfiguration config, ResearchProvider provider, I
             if(!pending.Remove(approval.Ticket,out quote)||quote.Id!=id||quote.Expires<DateTime.UtcNow)
                 return Results.Conflict("This approval expired. Request a new estimate.");
         }
-        var run = new ResearchRun {Id=approval.Ticket, ItemId=id==0?null:id, Mode=provider.Simulated?"Simulation":quote.Input.Search?"Web":"Identify"};
+        var run = new ResearchRun {Id=approval.Ticket, ItemId=id==0?null:id,
+            PendingKey=id==0?quote.Input.RequestId:null,Mode=provider.Simulated?"Simulation":quote.Input.Search?"Web":"Identify"};
         await using(var tx=await db.Database.BeginTransactionAsync(cancellation)){
             await db.Database.ExecuteSqlRawAsync("""
                 DECLARE @lock int;

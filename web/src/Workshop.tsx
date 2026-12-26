@@ -62,13 +62,29 @@ export function Build({items,cancel,done,initial}:{initial?:string;items:Item[];
  </>
 }
 
-type EventEntry={createdUtc:string;description:string}
+type EventEntry={createdUtc:string;description:string;actor?:string}
+type Metadata={createdUtc:string;createdBy?:string;modifiedUtc?:string;modifiedBy?:string;
+  completed:number;failed:number;simulated:number;lastAppliedUtc?:string}
+const localTime=(stamp:string)=>new Date(stamp.endsWith('Z')?stamp:stamp+'Z').toLocaleString()
+
+function Provenance({info}:{info:Metadata}){
+ const ai=info.completed>0?`${info.completed} completed`: 'No completed AI lookup recorded'
+ return <dl className="provenance" aria-label="Record information">
+   <div><dt>Created</dt><dd>{localTime(info.createdUtc)} · {info.createdBy??'Unknown creator'}</dd></div>
+   <div><dt>Last modified</dt><dd>{info.modifiedUtc?
+     localTime(info.modifiedUtc)+' · '+(info.modifiedBy??'Unknown editor'):
+     info.createdBy?'No changes since creation':'Unknown'}</dd></div>
+   <div><dt>AI research</dt><dd>{ai}{info.failed>0&&` · ${info.failed} failed`}{info.simulated>0&&` · ${info.simulated} simulated`}</dd></div>
+   <div><dt>AI suggestions saved</dt><dd>{info.lastAppliedUtc?localTime(info.lastAppliedUtc):'None recorded'}</dd></div>
+ </dl>
+}
 export function Workshop({item,items,open,changed}:Link&{item:Item;changed:(x:Item)=>void}){
  const [part,focus]=useState<Item>()
  const [install,adding]=useState(false)
  const [target,choose]=useState('')
  const [location,setLocation]=useState('')
  const [slot,setSlot]=useState('')
+ const [metadata,setMetadata]=useState<Metadata>()
  const [history,show]=useState(false)
  const [events,record]=useState<EventEntry[]>([])
  const [note,setNote]=useState('')
@@ -98,7 +114,11 @@ export function Workshop({item,items,open,changed}:Link&{item:Item;changed:(x:It
    finally{wait(false)}
  }
  async function load(){
-    try{record(await (await request(endpoint(item)+'/history')).json())}
+    try{
+      const [log,info]=await Promise.all([request(endpoint(item)+'/history'),request(endpoint(item)+'/metadata')])
+      record(await log.json())
+      setMetadata(await info.json())
+    }
     catch(e){fail((e as Error).message)}
  }
  useEffect(()=>{if(history)void load()},[history,item.id])
@@ -128,10 +148,9 @@ export function Workshop({item,items,open,changed}:Link&{item:Item;changed:(x:It
  return <section className="box assembly">
   <div className="tabs"><button aria-pressed={!history} onClick={()=>show(false)}>Installed parts ({installed.length})</button>
    <button onClick={()=>{start(undefined,false);show(true)}} aria-pressed={history}><History/>History</button></div>
-  {history?<><label>Test, repair or maintenance note<textarea maxLength={1200} value={note} rows={2} onChange={e=>setNote(e.target.value)}/></label>
+  {history?<>{metadata&&<Provenance info={metadata}/>}<label>Test, repair or maintenance note<textarea maxLength={1200} value={note} rows={2} onChange={e=>setNote(e.target.value)}/></label>
     <button disabled={busy||!note.trim()} onClick={addNote}>Log activity</button>
-    {events.map((event,i)=><div className="block" key={i}><small>{new Date(event.createdUtc+'Z').toLocaleString()}</small><p>{event.description}</p></div>)}
-    <small>Created {new Date(item.createdUtc+'Z').toLocaleString()}</small>
+    {events.map((event,i)=><div className="block" key={i}><small>{localTime(event.createdUtc)}{event.actor&&' · '+event.actor}</small><p>{event.description}</p></div>)}
   </>:<>
    {parents.length>0&&<div className="crumbs">{parents.reverse().map(p=><button className="text" key={p.id} onClick={()=>open(p)}>{nameOf(p)} ›</button>)}</div>}
    <div className="row spacing">

@@ -6,7 +6,7 @@ using Azure.Core;
 // One-time local operator command. The App Service identity cannot create tables or grant access.
 internal static class Provision
 {
-    public static async Task Apply(string server,Guid identity)
+    public static async Task Apply(string server,Guid? identity)
     {
         if(!server.EndsWith(".database.windows.net",StringComparison.OrdinalIgnoreCase)
             || Uri.CheckHostName(server)!=UriHostNameType.Dns || identity==Guid.Empty)
@@ -20,9 +20,14 @@ internal static class Provision
         await connection.OpenAsync();
         await using var db=new Catalog(new DbContextOptionsBuilder<Catalog>().UseSqlServer(connection).Options);
         await db.Initialize();
+        // A routine additive release only needs the schema lock. Leave SQL principals and grants alone.
+        if(identity==null){
+            Console.WriteLine("Schema verified. Existing catalog grants preserved.");
+            return;
+        }
         await using var tx=await db.Database.BeginTransactionAsync();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            DECLARE @sid varbinary(16) = CONVERT(binary(16),{identity});
+            DECLARE @sid varbinary(16) = CONVERT(binary(16),{identity.Value});
             IF EXISTS(SELECT 1 FROM sys.database_principals WHERE name='retro_capture' AND sid<>@sid)
                 THROW 51002,'Resolve the existing database principal before changing identities.',1;
             IF DATABASE_PRINCIPAL_ID('retro_capture') IS NULL BEGIN

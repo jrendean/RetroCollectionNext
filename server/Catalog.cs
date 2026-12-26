@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 
-public sealed class Catalog(DbContextOptions<Catalog> options) : DbContext(options)
+public sealed class Catalog(DbContextOptions<Catalog> options,IHttpContextAccessor? access=null) : DbContext(options)
 {
     public DbSet<Draft> Drafts => Set<Draft>();
     public DbSet<Movement> Movements => Set<Movement>();
@@ -18,9 +18,42 @@ public sealed class Catalog(DbContextOptions<Catalog> options) : DbContext(optio
             .HasFilter("[ParentId] IS NOT NULL AND [Slot] IS NOT NULL").IsUnique();
         model.Entity<Movement>().HasOne<Draft>().WithMany().HasForeignKey(x=>x.ItemId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<Movement>().Property(m=>m.Description).HasMaxLength(1600);
-        model.Entity<ResearchRun>().HasOne<Draft>().WithMany().HasForeignKey(x=>x.ItemId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<ResearchRun>().HasOne(r=>r.Item).WithMany().HasForeignKey(x=>x.ItemId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<ResearchRun>().Property(r=>r.ItemId).IsConcurrencyToken();
         model.Entity<ResearchRun>().Property(r=>r.Mode).HasMaxLength(24);
         model.Entity<ResearchRun>().Property(r=>r.Outcome).HasMaxLength(24);
+    }
+
+    // All writes from the app share this boundary, including photo changes and assemblies.
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess,CancellationToken cancellationToken=default)
+    {
+        if(access?.HttpContext is { } ctx){
+            var by=Actor(ctx);
+            var now=DateTime.UtcNow;
+            foreach(var entry in ChangeTracker.Entries<Draft>()){
+                if(entry.State==EntityState.Added){
+                    entry.Entity.CreatedBy=by;
+                    entry.Entity.CreatedUtc=now;
+                }else if(entry.State==EntityState.Modified){
+                    entry.Entity.ModifiedBy=by;
+                    entry.Entity.ModifiedUtc=now;
+                }
+            }
+            foreach(var entry in ChangeTracker.Entries<Movement>().Where(m=>m.State==EntityState.Added))
+                entry.Entity.Actor=by;
+        }
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess,cancellationToken);
+    }
+
+    private static string Actor(HttpContext ctx)
+    {
+        // The cloud gate has validated the tenant and owner. Never trust an author in a client payload.
+        if(ctx.User.Identity?.IsAuthenticated==true){
+            var name=ctx.User.FindFirst("name")?.Value?.Trim();
+            return name is {Length:>0 and <=128} && !name.Any(char.IsControl)?name:"Catalog owner";
+        }
+        var profile=ctx.RequestServices.GetRequiredService<IConfiguration>()["LocalSandbox"];
+        return string.IsNullOrEmpty(profile)?"Local trial":"Sandbox "+profile;
     }
 
     public Task Initialize() => Upgrade.Apply(this);
@@ -28,6 +61,11 @@ public sealed class Catalog(DbContextOptions<Catalog> options) : DbContext(optio
 
 public sealed class Draft
 {
+    [System.ComponentModel.DataAnnotations.MaxLength(128)]
+    public string? CreatedBy {get;set;}
+    [System.ComponentModel.DataAnnotations.MaxLength(128)]
+    public string? ModifiedBy {get;set;}
+    public DateTime? ModifiedUtc {get;set;}
     public int Id { get; set; }
     public Guid RequestId { get; set; }
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;

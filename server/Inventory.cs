@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 
-public record EditRecord(string Collection,string ItemType,string Location,string Notes,Details Details);
+public record EditRecord(string Collection,string ItemType,string Location,string Notes,Details Details,Guid[]? AcceptedRuns=null);
 public record Move(string? Parent,string Slot,string Location);
 public record ServiceNote(string Text);
 public record BuildRequest(Guid Key,string Title,string Collection,string Location,Dictionary<string,string> Components);
@@ -21,15 +21,39 @@ public static class Inventory
         items.MapPut("",Edit);
         items.MapDelete("",Delete);
         items.MapPost("/move",Transfer);
+        items.MapGet("/metadata",Metadata);
         items.MapGet("/history",async (int id,Catalog db)=>
             await db.Movements.AsNoTracking().Where(m=>m.ItemId==id).OrderByDescending(m=>m.Id)
-                .Select(m=>new {m.CreatedUtc,m.Description}).ToListAsync());
+                .Select(m=>new {m.CreatedUtc,m.Description,m.Actor}).ToListAsync());
         items.MapPost("/history",async (int id,ServiceNote note,Catalog db)=>{
             if (!Text(note.Text,1200)||string.IsNullOrWhiteSpace(note.Text)) return Results.BadRequest("Enter a test or maintenance note.");
             if (!await db.Drafts.AnyAsync(x=>x.Id==id)) return Results.NotFound();
             Log(db,id,"Service: "+note.Text.Trim());
             await db.SaveChangesAsync();
             return Results.NoContent();
+        });
+    }
+
+    static async Task<IResult> Metadata(int id,Catalog db)
+    {
+        var item=await db.Drafts.AsNoTracking().SingleOrDefaultAsync(i=>i.Id==id);
+        if(item==null)return Results.NotFound();
+        var latest=await db.Movements.AsNoTracking().Where(m=>m.ItemId==id)
+            .OrderByDescending(m=>m.CreatedUtc).ThenByDescending(m=>m.Id)
+            .Select(m=>new {m.CreatedUtc,m.Actor}).FirstOrDefaultAsync();
+        var time=item.ModifiedUtc;
+        var actor=item.ModifiedBy;
+        if(latest!=null && (time==null||latest.CreatedUtc>time)){
+            time=latest.CreatedUtc;
+            actor=latest.Actor;
+        }
+        var runs=await db.ResearchRuns.AsNoTracking().Where(r=>r.ItemId==id)
+            .Select(r=>new {r.Mode,r.Outcome,r.AppliedUtc,r.CreatedUtc}).ToListAsync();
+        var live=runs.Where(r=>r.Mode!="Simulation").ToList();
+        return Results.Ok(new {
+            item.CreatedUtc,item.CreatedBy,modifiedUtc=time,modifiedBy=actor,
+            completed=live.Count(r=>r.Outcome=="Completed"),failed=live.Count(r=>r.Outcome=="Failed"),
+            simulated=runs.Count-live.Count,lastAppliedUtc=live.Max(r=>r.AppliedUtc)
         });
     }
 
@@ -85,6 +109,8 @@ public static class Inventory
             Log(db,id,$"Quantity changed from {old.Quantity} to {input.Details.Quantity}.");
         if(old.Condition!=input.Details.Condition)
             Log(db,id,$"Condition changed from {old.Condition} to {input.Details.Condition}.");
+        if(input.AcceptedRuns is {Length:>40})return Results.BadRequest("Check research references.");
+        await Research.Link(db,row,input.AcceptedRuns);
         Log(db,id,"Updated catalog details.");
         return await Commit(db,row);
     }

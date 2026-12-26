@@ -2,6 +2,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Data.SqlClient;
 using Microsoft.AspNetCore.Http.Features;
 
+if(args is ["upgrade-catalog",var sqlHost]){
+    await Provision.Apply(sqlHost,null);
+    return;
+}
 if(args is ["init-catalog",var endpoint,var principal]){
     await Provision.Apply(endpoint,Guid.Parse(principal));
     return;
@@ -34,6 +38,7 @@ public partial class Program
             sql.ConnectRetryCount=12;
             sql.ConnectRetryInterval=5;
         }
+        builder.Services.AddHttpContextAccessor();
         builder.Services.AddDbContext<Catalog>(options=>options.UseSqlServer(sql.ConnectionString));
         builder.Services.AddSingleton(storage);
         builder.Services.AddSingleton(new ResearchProvider(builder.Configuration,local));
@@ -54,7 +59,7 @@ public partial class Program
         using(var scope=app.Services.CreateScope()){
             var db=scope.ServiceProvider.GetRequiredService<Catalog>();
             if(local)await db.Initialize();
-            else if(await db.Database.SqlQueryRaw<int>("SELECT Version AS [Value] FROM dbo.CatalogVersions WHERE Version=3").SingleAsync()!=3)
+            else if(await db.Database.SqlQueryRaw<int>("SELECT Version AS [Value] FROM dbo.CatalogVersions WHERE Version=4").SingleAsync()!=4)
                 throw new InvalidOperationException("Apply the catalog schema before the app starts.");
             await storage.Initialize(db,local && sandbox.Length==0);
         }

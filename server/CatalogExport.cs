@@ -167,24 +167,25 @@ public static class CatalogExport
 
             -- Restore all installations together. SQL generates new rowversions.
             SET IDENTITY_INSERT dbo.Drafts ON;
-            INSERT dbo.Drafts (Id,RequestId,CreatedUtc,Collection,ItemType,Location,Notes,Photos,InInventory,Details,ParentId,Slot)
-              SELECT Id,RequestId,CreatedUtc,Collection,ItemType,Location,Notes,Photos,InInventory,Details,ParentId,Slot
+            INSERT dbo.Drafts (Id,RequestId,CreatedUtc,Collection,ItemType,Location,Notes,Photos,InInventory,Details,ParentId,Slot,CreatedBy,ModifiedBy,ModifiedUtc)
+              SELECT Id,RequestId,CreatedUtc,Collection,ItemType,Location,Notes,Photos,InInventory,Details,ParentId,Slot,CreatedBy,ModifiedBy,ModifiedUtc
               FROM OPENJSON(@catalog,'$.Drafts') WITH (
                 Id int, RequestId uniqueidentifier, CreatedUtc datetime2(7), Collection nvarchar(max),
                 ItemType nvarchar(max), Location nvarchar(max), Notes nvarchar(max), Photos nvarchar(max),
-                InInventory bit, Details nvarchar(max), ParentId int, Slot nvarchar(64)
+                InInventory bit, Details nvarchar(max), ParentId int, Slot nvarchar(64),
+                CreatedBy nvarchar(128), ModifiedBy nvarchar(128), ModifiedUtc datetime2(7)
               );
             SET IDENTITY_INSERT dbo.Drafts OFF;
 
             SET IDENTITY_INSERT dbo.Movements ON;
-            INSERT dbo.Movements (Id,ItemId,CreatedUtc,Description)
-              SELECT Id,ItemId,CreatedUtc,Description FROM OPENJSON(@catalog,'$.Movements')
-              WITH (Id int, ItemId int, CreatedUtc datetime2(7), Description nvarchar(max));
+            INSERT dbo.Movements (Id,ItemId,CreatedUtc,Description,Actor)
+              SELECT Id,ItemId,CreatedUtc,Description,Actor FROM OPENJSON(@catalog,'$.Movements')
+              WITH (Id int, ItemId int, CreatedUtc datetime2(7), Description nvarchar(max), Actor nvarchar(128));
             SET IDENTITY_INSERT dbo.Movements OFF;
 
-            INSERT dbo.ResearchRuns (Id,ItemId,CreatedUtc,Mode,Outcome,InputTokens,OutputTokens)
-              SELECT Id,ItemId,CreatedUtc,Mode,Outcome,InputTokens,OutputTokens FROM OPENJSON(@catalog,'$.ResearchRuns')
+            INSERT dbo.ResearchRuns (Id,ItemId,CreatedUtc,Mode,Outcome,InputTokens,OutputTokens,PendingKey,AppliedUtc)
+              SELECT Id,ItemId,CreatedUtc,Mode,Outcome,InputTokens,OutputTokens,PendingKey,AppliedUtc FROM OPENJSON(@catalog,'$.ResearchRuns')
               WITH (Id uniqueidentifier, ItemId int, CreatedUtc datetime2(7), Mode nvarchar(24),
-                    Outcome nvarchar(24), InputTokens int, OutputTokens int);
+                    Outcome nvarchar(24), InputTokens int, OutputTokens int, PendingKey uniqueidentifier, AppliedUtc datetime2(7));
             """;
 }

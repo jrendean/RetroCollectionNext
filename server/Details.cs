@@ -38,6 +38,8 @@ public sealed record Details
 
 public sealed class Movement
 {
+    [System.ComponentModel.DataAnnotations.MaxLength(128)]
+    public string? Actor {get;set;}
     public int Id {get;set;}
     public int ItemId {get;set;}
     public DateTime CreatedUtc {get;set;}=DateTime.UtcNow;
@@ -46,6 +48,10 @@ public sealed class Movement
 
 public sealed class ResearchRun
 {
+    public Guid? PendingKey {get;set;}
+    public DateTime? AppliedUtc {get;set;}
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Draft? Item {get;set;}
     public Guid Id {get;set;}
     public int? ItemId {get;set;}
     public DateTime CreatedUtc {get;set;}=DateTime.UtcNow;

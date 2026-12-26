@@ -78,7 +78,7 @@ public sealed class BrowserTests
         await sandbox.StopAsync();
         await using var earlier=await Start("restore-"+Guid.NewGuid().ToString("N")[..12],"7745");
         await Run("import-check.cjs",ExportFlow.EarlierBackup(backup),legacy:true);
-        await ExportFlow.CheckSandbox(earlier.Services);
+        await ExportFlow.CheckSandbox(earlier.Services,legacy:true);
         await earlier.StopAsync();
     }
 }

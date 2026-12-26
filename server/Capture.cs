@@ -48,6 +48,9 @@ public static class Capture
             return Results.BadRequest(CollectionRules.Mismatch);
         if (details.Title.Trim().Length==0 && details.Model.Trim().Length==0 && details.Manufacturer.Trim().Length==0 && details.PartNumber.Trim().Length==0 && form.Files.Count==0 && string.IsNullOrWhiteSpace(draft.ItemType) && string.IsNullOrWhiteSpace(draft.Notes))
             return Results.BadRequest("Enter a name, type, marking or note, or add a photo.");
+        var used=form["acceptedRuns"].Select(v=>Guid.TryParse(v,out var id)?id:Guid.Empty).ToArray();
+        if(used.Length>40||used.Contains(Guid.Empty))return Results.BadRequest("Check research references.");
+        await Research.Link(db,draft,used);
         return await SavePhotos(db,storage,draft,form.Files,[],creating:true);
     }
 
