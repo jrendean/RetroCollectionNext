@@ -12,8 +12,32 @@ using Xunit;
 
 public class CloudAccessTests
 {
+    [Theory]
+    [InlineData("Development", "true", null, true)]
+    [InlineData("Development", null, null, false)]
+    [InlineData("Production", "true", null, false)]
+    [InlineData("Development", "true", "WEBSITE_SITE_NAME", false)]
+    [InlineData("Development", "true", "WEBSITE_HOSTNAME", false)]
+    [InlineData("Development", "true", "CONTAINER_APP_NAME", false)]
+    public void TrustedAccessRequiresAnExplicitLocalDevelopmentTrial(string environment, string? trial, string? marker, bool expected)
+    {
+        var builder=WebApplication.CreateBuilder(new WebApplicationOptions{EnvironmentName=environment});
+        builder.Configuration["LocalTrial"]=trial;
+        foreach(var key in new[]{"WEBSITE_SITE_NAME","WEBSITE_HOSTNAME","CONTAINER_APP_NAME"})
+            builder.Configuration[key]=key==marker?"deployed":null;
+        Assert.Equal(expected,Access.IsLocalTrial(builder));
+    }
+
     [Fact]
-    public void MissingOwnerCannotFallBackToLocalPairing()
+    public void PublicInterfaceCannotBeUsedForTrustedDeviceAccess()
+    {
+        var builder=WebApplication.CreateBuilder();
+        builder.Configuration["LanAddress"]="0.0.0.0";
+        Assert.Throws<InvalidOperationException>(()=>Access.Listen(builder,true));
+    }
+
+    [Fact]
+    public void MissingOwnerCannotFallBackToLocalAccess()
     {
         var builder=WebApplication.CreateBuilder();
         builder.Configuration["Entra:Owner"]="";

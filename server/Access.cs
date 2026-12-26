@@ -10,6 +10,12 @@ using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 
 public static class Access
 {
+    public static bool IsLocalTrial(WebApplicationBuilder builder) =>
+        builder.Environment.IsDevelopment() && builder.Configuration["LocalTrial"]=="true" &&
+        string.IsNullOrWhiteSpace(builder.Configuration["WEBSITE_SITE_NAME"]) &&
+        string.IsNullOrWhiteSpace(builder.Configuration["WEBSITE_HOSTNAME"]) &&
+        string.IsNullOrWhiteSpace(builder.Configuration["CONTAINER_APP_NAME"]);
+
     public static void Cloud(WebApplicationBuilder builder)
     {
         string Need(string key) => Guid.Parse(builder.Configuration["Entra:"+key]??throw new InvalidOperationException("Missing owner sign-in configuration.")).ToString();
@@ -66,6 +72,9 @@ public static class Access
         new(config["AZURE_CLIENT_ID"] is {Length:>0} client?
             ManagedIdentityId.FromUserAssignedClientId(client):ManagedIdentityId.SystemAssigned);
 
+    private static bool IsPrivateV4(IPAddress address) =>
+        address.GetAddressBytes() is [10,_,_,_] or [172,>=16 and <=31,_,_] or [192,168,_,_];
+
     public static IDisposable? Listen(WebApplicationBuilder builder,bool local)
     {
         builder.WebHost.ConfigureKestrel(k=>{
@@ -78,6 +87,8 @@ public static class Access
         }
         int port=builder.Configuration.GetValue("TrialPort",7443);
         var lan = IPAddress.Parse(builder.Configuration["LanAddress"] ?? "127.0.0.1");
+        if (!IPAddress.IsLoopback(lan) && !IsPrivateV4(lan))
+            throw new InvalidOperationException("Phone access requires a private IPv4 address.");
         if (!IPAddress.IsLoopback(lan) && !System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
             .Any(n=>n.GetIPProperties().UnicastAddresses.Any(a=>a.Address.Equals(lan))))
             throw new InvalidOperationException("Specify a local network address.");
@@ -124,6 +135,9 @@ public static class Access
                !(local && req.Host.Host is "localhost" or "127.0.0.1")){
                 res.StatusCode=400;return;
             }
+            if(local && req.Headers["Sec-Fetch-Site"]=="cross-site" && req.Path.StartsWithSegments("/api")){
+                res.StatusCode=403;return;
+            }
             // The App Service HTTPS front end terminates TLS and redirects cleartext at the edge.
             if(!local){
                 req.Scheme="https";
@@ -148,40 +162,10 @@ public static class Access
             });
             return;
         }
-        Pair(app,host,cert!);
-    }
-
-    static void Pair(WebApplication app,string host,X509Certificate2 cert)
-    {
-        var pin=RandomNumberGenerator.GetInt32(10000000,100000000).ToString();
-        var session=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        const string cookie="__Host-RetroCapture";
-        var attempts=new Queue<DateTime>();
-        app.Use(async (ctx,next)=>{
-            var req=ctx.Request;
-            if(req.Path.StartsWithSegments("/api") && req.Path!="/api/pair" && req.Cookies[cookie]!=session){
-                ctx.Response.StatusCode=401;return;
-            }
-            await next();
-        });
-        app.MapPost("/api/pair",(HttpContext ctx)=>{
-            lock(attempts){
-                var now=DateTime.UtcNow;
-                while(attempts.TryPeek(out var first)&&first<now.AddMinutes(-1))attempts.Dequeue();
-                if(attempts.Count>=12)return Results.StatusCode(429);
-                if(ctx.Request.Headers["X-Pair-Code"]!=pin){
-                    attempts.Enqueue(now);
-                    return Results.Unauthorized();
-                }
-                ctx.Response.Cookies.Append(cookie,session,new CookieOptions{
-                    HttpOnly=true,Secure=true,SameSite=SameSiteMode.Strict,Path="/",MaxAge=TimeSpan.FromDays(7)
-                });
-                return Results.NoContent();
-            }
-        });
+        // Trusted development devices connect directly. Cloud authentication above is mandatory.
         app.Lifetime.ApplicationStarted.Register(()=>{
-            Console.WriteLine($"RetroCollection · https://{host}:{app.Configuration.GetValue("TrialPort",7443)}/ · Pairing code {pin}");
-            Console.WriteLine($"Certificate SHA-256 {cert.GetCertHashString(HashAlgorithmName.SHA256)}");
+            Console.WriteLine($"RetroCollection · https://{host}:{app.Configuration.GetValue("TrialPort",7443)}/");
+            Console.WriteLine($"Certificate SHA-256 {cert!.GetCertHashString(HashAlgorithmName.SHA256)}");
         });
     }
 }

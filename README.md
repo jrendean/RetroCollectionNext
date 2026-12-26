@@ -30,7 +30,9 @@ Run from this directory with .NET 10, Node/npm, Aspire 17 and Windows WSLc. Star
 .\Start-Capture.ps1 -LanAddress 192.168.1.37
 ```
 
-Use the PC's current private network IPv4 address. Omit the address for loopback. Find the HTTPS URL, eight-digit pairing code and certificate fingerprint in the local Aspire capture logs. Verify the self-signed certificate against that fingerprint on your own network. Restarting the API rotates the code and certificate. The certificate lasts seven days. Keep the dashboard and its logs private. For iOS, allow browser camera access and use Library for existing photographs.
+The local Aspire trial opens Collections immediately. Use https://127.0.0.1:7443/ on the PC. The default listener accepts loopback only. For phone access, supply this PC's private IPv4 address on a trusted Windows Private network. Everyone who can reach that address can view, change and delete local records and photos. Stop the host when finished. Keep the dashboard private.
+
+On a phone, open the HTTPS URL printed by the capture resource in Aspire. Verify the self-signed certificate against the SHA-256 fingerprint in those logs. A restart creates a new certificate. The certificate lasts seven days. Allow browser camera access or select photos from the library. The Azure site requires the owner's Microsoft account.
 
 The local catalog uses SQL volume retrocollectionnext-sql and Blob emulator volume retrocollectionnext-azurite. Back up both together while stopped. Keep the original SQL project user secrets too. The versioned upgrade in server/Database preserves pilot IDs and adds inventory details, concurrency and component history. Startup imports missing referenced local originals without deleting the files. The cloud starts empty. There is no automatic synchronization.
 
@@ -50,7 +52,7 @@ dotnet test tests --artifacts-path work/unittest
 dotnet publish server -c Release -p:UseAppHost=false -o work/package-live
 ```
 
-For browser acceptance use a second checkout or copy with its own ports and SQL and Azurite volumes. In that terminal set $env:Isolated='true' before running Start-Capture.ps1 without a LAN address. Check the isolated API listens on 127.0.0.1:7744. Set CATALOG_TEST_CODE to that instance's code and run node web/acceptance.cjs and node web/collections-check.cjs with Edge installed. The test creates disposable fixtures. Never point this script at your personal catalog. Responsive checks exercise file inputs using synthetic images and cannot validate the physical camera.
+The integration suite above uses port 7744 and disposable data. Each browser starts with a fresh context and checks direct catalog access. Keep the personal API on port 7443. Run verification from a separate checkout if the normal Aspire host is running. Check physical iOS capture separately.
 
 ## Azure release
 

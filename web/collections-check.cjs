@@ -3,8 +3,6 @@ const {request}=require('playwright-core')
 const {launch,snapshot}=require('./browser.cjs')
 const assert=require("node:assert/strict")
 const root='https://127.0.0.1:7744'
-const code=process.env.CATALOG_TEST_CODE
-assert(/^\d{8}$/.test(code||''),'Set CATALOG_TEST_CODE to the isolated capture PIN')
 const headers={'X-Retro':'capture'}
 const create=async()=>request.newContext({baseURL:root,ignoreHTTPSErrors:true,extraHTTPHeaders:headers})
 const token=Date.now().toString()
@@ -26,8 +24,7 @@ async function check(){
      let rows=[]
      await page.route('**/api/items',r=>r.request().method()==='GET'?r.fulfill({json:rows}):r.continue())
      await page.goto(root)
-     await page.locator('[name=code]').fill(code)
-     await page.locator('form button').click()
+     assert.equal(await page.locator('[name=code]').count(),0)
      await page.locator('.category').first().waitFor()
      await page.evaluate(()=>document.fonts.ready)
      await page.screenshot({path:'work/empty-'+width+'.jpg',fullPage:true})

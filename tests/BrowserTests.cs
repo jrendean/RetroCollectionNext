@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.SqlClient;
@@ -38,14 +37,7 @@ public sealed class BrowserTests
         // Development static asset manifests can take precedence over an alternate web root.
         app.Environment.WebRootFileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(
             Path.Combine(root,"work","browser-site"));
-        var original=Console.Out;
-        using var output=new StringWriter();
-        try{
-            Console.SetOut(output);
-            await app.StartAsync();
-        }finally{Console.SetOut(original);}
-        var pin=Regex.Match(output.ToString(),@"Pairing code (\d{8})").Groups[1].Value;
-        Assert.Equal(8,pin.Length);
+        await app.StartAsync();
         foreach(var script in new[]{"collections-check.cjs","acceptance.cjs"}){
             var run=new ProcessStartInfo("node"){
                 WorkingDirectory=root, UseShellExecute=false,RedirectStandardError=true,RedirectStandardOutput=true
@@ -54,7 +46,6 @@ public sealed class BrowserTests
             run.Environment.Clear();
             foreach(var key in new[]{"PATH","SystemRoot","USERPROFILE","HOME","TMP","TEMP","LOCALAPPDATA","ProgramFiles","ProgramFiles(x86)","CI","PLAYWRIGHT_BROWSERS_PATH"})
                 if(Environment.GetEnvironmentVariable(key) is string value)run.Environment[key]=value;
-            run.Environment["CATALOG_TEST_CODE"]=pin;
             run.Environment["CATALOG_COVERAGE"]="true";
             using var child=Process.Start(run)!;
             var stdout=child.StandardOutput.ReadToEndAsync();
@@ -62,7 +53,7 @@ public sealed class BrowserTests
             using var limit=new CancellationTokenSource(TimeSpan.FromMinutes(4));
             try{await child.WaitForExitAsync(limit.Token);}
             finally{if(!child.HasExited)child.Kill(true);}
-            Assert.True(child.ExitCode==0,((await stdout)+(await stderr)).Replace(pin,"[redacted]"));
+            Assert.True(child.ExitCode==0,(await stdout)+(await stderr));
         }
         await app.StopAsync();
         await ResearchFlow.Verify(sql.ConnectionString);

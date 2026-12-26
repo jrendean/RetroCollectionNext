@@ -44,9 +44,6 @@ form summary{cursor:pointer;font-weight:600;color:var(--accent)}
 .sticky{position:sticky;bottom:10px;background:#fff;border:1px solid var(--line);box-shadow:0 5px 22px #18253213;border-radius:13px;justify-content:flex-end;padding:12px;z-index:2;margin:18px 0 0}
 [role=alert],.notice,.pending{display:flex;padding:13px 16px;border-radius:10px;align-items:center;justify-content:space-between;gap:6px;margin:14px 0;background:#e1f3e9;color:#1d5b43}
 [role=alert],.pending{background:#ffede5;color:#983b25}
-.pair{max-width:420px;margin:10vh auto}
-.pair input{font:600 23px Consolas,monospace;letter-spacing:.28em}
-.pair button{width:100%}
 .edit-shots{max-width:700px;margin:auto}
 button.empty,.viewer{width:100%;display:flex;align-items:center;justify-content:center}
 button.empty{flex-direction:column;min-height:185px;padding:20px;border:1.5px dashed #9db3b3;background:#f5f9f8;color:var(--muted);gap:9px}

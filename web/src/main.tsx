@@ -1,6 +1,6 @@
-import {useEffect,useRef,useState,type FormEvent} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Layers,Boxes,Menu,Search,Plus,Camera,ChevronRight,LockKeyhole,ArrowLeft,Trash2,LogOut,MapPin,RefreshCw,Package,ArrowRight,X,Library} from 'lucide-react'
+import {Layers,Boxes,Menu,Search,Plus,Camera,ChevronRight,ArrowLeft,Trash2,LogOut,MapPin,RefreshCw,Package,ArrowRight,X,Library} from 'lucide-react'
 import {request} from './media'
 import {type Item,change,endpoint,nameOf,whereabouts} from './catalog'
 import {groupsOf,newItem} from './groups'
@@ -11,7 +11,7 @@ import {Build,Workshop} from './Workshop'
 import './collections.css'
 import './forms.css'
 
-type Screen='loading'|'pair'|'home'|'inventory'|'add'|'detail'|'edit'|'photos'|'build'
+type Screen='loading'|'home'|'inventory'|'add'|'detail'|'edit'|'photos'|'build'
 
 function App(){
  const [screen,setScreen]=useState<Screen>('loading')
@@ -31,7 +31,7 @@ function App(){
  const [adding,create]=useState<Item>()
  const ref=useRef<HTMLInputElement>(null)
  const panel=useRef<HTMLDialogElement>(null)
- const connected=!['pair','loading'].includes(screen)
+ const connected=screen!=='loading'
  const locked=busy||['add','edit','photos','build'].includes(screen)
  const filters=groupsOf(items)
  const backLabel=source==='inventory'?group||'Inventory':'Collections'
@@ -61,7 +61,6 @@ function App(){
      setItems(await list.json())
      if(initial)go('home')
    }catch(e){
-     if(initial&&((e as Error).message.includes('pairing code')||location.hostname==='localhost'||/^\d+\./.test(location.hostname)))setScreen('pair')
      fail(e)
    }finally{setBusy(false)}
  }
@@ -74,13 +73,6 @@ function App(){
    document.addEventListener('keydown',escape)
    return ()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape)}
  },[menu])
- async function pair(e:FormEvent<HTMLFormElement>){
-   e.preventDefault()
-   const code=String(new FormData(e.currentTarget).get('code')).trim()
-   setBusy(true);report('')
-   try {await request('pair',{method:'POST',headers:{'X-Pair-Code':code}});await refresh(true)}
-   catch(e){fail(e);setBusy(false)}
- }
  function update(d:Item){
    setItems(previous=>[d,...previous.filter(x=>x.id!==d.id)].sort((a,b)=>b.id.localeCompare(a.id,undefined,{numeric:true})))
  }
@@ -153,12 +145,6 @@ function App(){
   {error&&<p role="alert">{error} <button onClick={()=>{if(locked&&!busy&&!confirm('Discard changes and refresh?'))return;void refresh(true)}} disabled={busy}>Reload</button></p>}
   {notice&&<p role="status" className="notice">{notice}</p>}
   {screen==='loading'&&!error&&<p>Connecting to your catalog…</p>}
-  {screen==='pair'&&<form className="box pair" onSubmit={pair}>
-      <div className="badge"><LockKeyhole/></div>
-      <h1>Pair this device</h1><p>Enter the eight-digit code shown on your PC.</p>
-      <label>Pairing code<input name="code" inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{8}" maxLength={8} placeholder="00000000"/></label>
-      <button className="primary" disabled={busy}>Connect to catalog<ChevronRight/></button>
-    </form>}
   {screen==='home'&&<Collections {...props}/>}
   {screen==='inventory'&&<InventoryList {...props} term={term} group={group} clear={()=>search('')} view={g=>view(g,false)}
     refresh={()=>void refresh()} build={()=>{returnTo('inventory');go('build')}}/>}

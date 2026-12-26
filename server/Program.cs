@@ -13,9 +13,7 @@ public partial class Program
 {
     public static async Task<WebApplication> Create(WebApplicationBuilder builder)
     {
-        // A published host never falls back to a shared local pairing code.
-        var local=builder.Environment.IsDevelopment() && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME")) && builder.Configuration["LocalTrial"]=="true" &&
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("CONTAINER_APP_NAME"));
+        var local=Access.IsLocalTrial(builder);
         var certificate=Access.Listen(builder,local) as System.Security.Cryptography.X509Certificates.X509Certificate2;
         var storage=new PhotoStore(builder.Configuration.GetConnectionString("photos")
             ?? throw new InvalidOperationException("Start the photo service through Aspire."),local,builder.Configuration);
