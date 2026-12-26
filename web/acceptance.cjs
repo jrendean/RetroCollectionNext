@@ -41,7 +41,12 @@ async function check(){
    const put=(d,details)=>api.put(item(d),{headers:version(d),data:{...d,details:{...d.details,...details}}})
    const move=(d,p,slot='',location='')=>api.post(item(d)+'/move',{headers:version(d),data:{parent:p?.id??null,slot,location}})
    const read=d=>api.get(item(d)).then(r=>status(r,200))
+   for(const [collection,itemType] of [['PC','Capacitor'],['Apple','Resistor'],['PC','Game cartridge'],['Electronic components','CPU']]){
+     await status(await api.post('/api/items',{multipart:{collection,itemType,requestId:random()}}),400)
+   }
    const cpu=await make('CPU')
+   await status(await api.put(item(cpu),{headers:version(cpu),data:{...cpu,collection:'Apple',itemType:'Resistor'}}),400)
+   assert.equal((await read(cpu)).itemType,'CPU')
    assert((await (await anon.get(cpu.photos[0])).body()).equals(sample.buffer))
    assert((await (await api.get(cpu.photos[0])).body()).equals(sample.buffer))
    await status(await api.post('/api/drafts',{multipart:{collection:'PC',requestId:random(),photos:{...sample,buffer:Buffer.alloc(90)}}}),400)
@@ -62,6 +67,7 @@ async function check(){
    const ram=await promote(await make('Memory',false))
    const other=await promote(await make('Memory',false))
    const args={key:random(),title:'Tower '+token,collection:'PC',location:'Room 1',components:{[board.id]:board.version}}
+   await status(await api.post('/api/systems',{data:{...args,collection:'Electronic components'}}),400)
    const pc=await status(await api.post('/api/systems',{data:args}),200)
    assert.equal((await status(await api.post('/api/systems',{data:args}),200)).id,pc.id)
    await status(await move(proc,board,'Socket 3'),200)
@@ -99,16 +105,29 @@ async function check(){
      assert.equal(await page.locator('[capture]').getAttribute('capture'),'environment')
      const type=page.getByRole('combobox',{name:'Item type',exact:true})
      await type.selectOption('CPU')
-     await page.getByLabel('Socket',{exact:true}).fill('Socket 7')
+     await page.getByRole('combobox',{name:'Socket',exact:true}).selectOption('Socket 7')
      await page.getByText('Clock (MHz)',{exact:false}).first().waitFor()
      await type.selectOption('Motherboard')
      await page.getByLabel('Chipset',{exact:true}).fill('430TX')
      assert.equal(await page.getByLabel('Socket',{exact:true}).inputValue(),'Socket 7')
-     await page.getByPlaceholder(/Optional/).first().fill('Drawer 1')
+     const location=page.getByRole('combobox',{name:'Location',exact:true})
+     let storedLocation
+     if(width===390){
+       await location.selectOption(await location.locator('option').last().getAttribute('value')) // choose a value not yet in the catalog
+       storedLocation='Drawer 1'
+       await page.getByLabel('New location',{exact:true}).fill(storedLocation)
+     }else{
+       storedLocation=(await (await api.get('/api/items')).json()).find(x=>x.location).location
+       await location.selectOption(storedLocation)
+       assert.equal(await location.inputValue(),storedLocation)
+     }
+     await page.getByRole('combobox',{name:'Condition',exact:true}).selectOption('Repaired')
      const unique='Fresh '+width+' '+token
      await page.getByLabel('Display name',{exact:true}).fill(unique)
      const coll='Test '+width+' '+token
-     await page.getByRole('textbox',{name:'Collection',exact:true}).or(page.getByRole('combobox',{name:'Collection',exact:true})).fill(coll)
+     const picker=page.getByRole('combobox',{name:'Collection',exact:true})
+     await picker.selectOption(await picker.locator('option').last().getAttribute('value'))
+     await page.getByLabel('New collection',{exact:true}).fill(coll)
      await page.locator('[multiple]').setInputFiles(sample)
      await page.getByRole('button',{name:/Research with AI/}).click()
      await page.getByText('AI is off.',{exact:false}).first().waitFor()
@@ -119,6 +138,8 @@ async function check(){
      const rows=async()=>status(await api.get('/api/items'),200)
      const added=(await rows()).find(r=>r.details.title===unique)
      assert(added.inInventory)
+     assert.equal(added.details.condition,'Repaired')
+     assert.equal(added.location,storedLocation)
      assert.equal(added.details.specs.Chipset,'430TX')
      assert.equal(added.photos.length,1)
      await page.getByRole('button',{name:'RetroCollection home',exact:true}).click()

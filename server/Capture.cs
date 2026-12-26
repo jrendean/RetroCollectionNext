@@ -43,6 +43,8 @@ public static class Capture
         if (draft.Collection.Length is 0 or >60 || draft.ItemType.Length>80 ||
             draft.Location.Length>100 || draft.Notes.Length>1200)
             return Results.BadRequest("Please check the length of the item fields.");
+        if (!CollectionRules.Compatible(draft.Collection,draft.ItemType))
+            return Results.BadRequest(CollectionRules.Mismatch);
         if (details.Title.Trim().Length==0 && details.Model.Trim().Length==0 && details.Manufacturer.Trim().Length==0 && details.PartNumber.Trim().Length==0 && form.Files.Count==0 && string.IsNullOrWhiteSpace(draft.ItemType) && string.IsNullOrWhiteSpace(draft.Notes))
             return Results.BadRequest("Enter a name, type, marking or note, or add a photo.");
         return await SavePhotos(db,storage,draft,form.Files,[],creating:true);

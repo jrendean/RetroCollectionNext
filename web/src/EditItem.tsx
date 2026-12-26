@@ -1,22 +1,28 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {Check,BookOpen,Plus,Trash2,Search} from 'lucide-react'
-import {attributes,conditions,change,itemTypes,nameOf,type Item,type Profile} from './catalog'
+import {attributes,conditions,change,isComponent,nameOf,type Item,type Profile} from './catalog'
 import {PhotoPicker} from './Photos'
 import {request,validate,type Shot} from './media'
 import {Review} from './Research'
 
 type Props={item:Item;items:Item[];cancel:()=>void;saved:(d:Item)=>void;lock:(busy:boolean)=>void}
 const textFields={title:'Display name',manufacturer:'Manufacturer',model:'Model',partNumber:'Part number',revision:'Revision',serial:'Serial number'}
-import {collections} from './groups'
-const groups=collections
+import {builtInTypes,collectionsFor,fitsCollection,groupsOf,preferredGroup} from './groups'
+import {Choice,choices,specOptions} from './Choice'
 
 export function EditItem({item,items,cancel,saved,lock}:Props){
- const [form,edit]=useState(item)
+ const [form,edit]=useState(()=>{
+   const collection=preferredGroup(item.itemType,item.collection)
+   return collection===item.collection?item:{...item,collection}
+ })
  const [key,enter]=useState('')
  const [busy,wait]=useState(false)
  const [error,fail]=useState('')
  const creating=!item.id
- const [custom,customize]=useState(!!item.itemType&&!itemTypes.includes(item.itemType))
+ const [other,addType]=useState(false)
+ const [scope,restrict]=useState(!!item.collection)
+ const [hint,tell]=useState(form.collection!==item.collection?
+   'Corrected collection for '+item.itemType+'. Save to apply this change.':'')
  const [newShots,shots]=useState<Shot[]>([])
  const [index,select]=useState(0)
  const previews=useRef(new Set<string>())
@@ -53,6 +59,16 @@ export function EditItem({item,items,cancel,saved,lock}:Props){
    select(Math.max(0,index-1))
  }
  const d=form.details
+ const active=scope?form.collection:''
+ const validGroups=collectionsFor(form.itemType,groupsOf(items))
+ const presets=builtInTypes(active)
+ const matching=items.filter(x=>x.itemType && fitsCollection(x.itemType,active) &&
+     (!active||x.collection.toLowerCase()===active.toLowerCase()))
+ const builtins=new Set(presets.map(t=>t.toLowerCase()))
+ const itemTypes=[...presets,...choices(matching.map(x=>x.itemType)).filter(x=>
+   x!=='Other'&&!builtins.has(x.toLowerCase()))]
+ const peers=items.filter(x=>x.itemType===form.itemType&&x.id!==item.id)
+ const electronics=isComponent(form.collection)
  // Keep entered custom data across type changes, but drop blank fields from the previous template.
  const template=Object.hasOwn(attributes,form.itemType)?attributes[form.itemType]:[]
  // Reuse field names for this type. Values, including serial numbers, belong to the individual unit.
@@ -67,13 +83,25 @@ export function EditItem({item,items,cancel,saved,lock}:Props){
    }
  }
  const specFields=[...new Set([...known,...Object.keys(d.specs)])]
+ function placement(value:string){
+   const collection=preferredGroup(value,form.collection)
+   tell(collection!==form.collection ? value+' belongs in '+collection+'.':'')
+   return {itemType:value,collection}
+ }
  function chooseType(value:string){
    const specs=Object.fromEntries(Object.entries(d.specs).filter(([,v])=>v.trim()))
-   customize(value==='Other'||!!value&&!itemTypes.includes(value))
-   edit({...form,itemType:value,details:{...d,specs}})
+   addType(value==='Other'||!!value&&!itemTypes.includes(value))
+   edit({...form,...placement(value),details:{...d,specs}})
  }
- const list=(values:string[])=>[...new Set(values.filter(Boolean))].sort()
- const models=items.filter(x=>x.id!==item.id&&x.details.model&&(x.itemType===form.itemType||!form.itemType))
+ function switchGroup(collection:string){
+   restrict(!!collection)
+   const reset=!fitsCollection(form.itemType,collection)
+   if(reset)addType(false)
+   tell(reset?'Choose a new item type for '+collection+'.':'')
+   edit({...form,collection,itemType:reset?'':form.itemType})
+ }
+ const models=items.filter(x=>!!form.itemType&&x.id!==item.id&&x.details.model&&x.itemType===form.itemType&&
+     fitsCollection(x.itemType,active))
  const reusable=models.filter((x,i)=>models.findIndex(y=>y.details.manufacturer===x.details.manufacturer&&y.details.model===x.details.model&&y.details.revision===x.details.revision)===i)
  function patch(change:Partial<Profile>){edit({...form,details:{...d,...change}})}
  function spec(label:string,value:string){
@@ -90,12 +118,13 @@ export function EditItem({item,items,cancel,saved,lock}:Props){
    const existing=reusable.find(x=>x.id===id)
    if(!existing)return
    const {manufacturer,model,partNumber,revision,description,sources,specs}=existing.details
-   edit({...form,itemType:existing.itemType,details:{...d,manufacturer,model,partNumber,revision,description,sources,specs}})
+   addType(false)
+   edit({...form,...placement(existing.itemType),details:{...d,manufacturer,model,partNumber,revision,description,sources,specs}})
  }
  const fields:Record<string,string>={title:d.title,manufacturer:d.manufacturer,model:d.model,partNumber:d.partNumber,
    revision:d.revision,itemType:form.itemType,...Object.fromEntries(Object.entries(d.specs).map(([k,v])=>['spec:'+k,v]))}
  function accept(k:string,v:string){
-   if(k==='sources')patch({sources:list([...d.sources.split('\n'),v]).join('\n')})
+   if(k==='sources')patch({sources:choices([...d.sources.split('\n'),v]).join('\n')})
    else if(k==='itemType')chooseType(v)
    else if(k.startsWith('spec:'))spec(k.slice(5),v)
    else if(Object.hasOwn(textFields,k)&&k!=='serial')patch({[k]:v})
@@ -105,7 +134,10 @@ export function EditItem({item,items,cancel,saved,lock}:Props){
    if(submitting.current)return
    const {collection,itemType,location,notes}=form
    const specs=Object.fromEntries(Object.entries(d.specs).filter(([,v])=>v.trim()))
-   const details={...d,specs}
+   if(!collection.trim()||form.itemType==='Other'||!fitsCollection(itemType,collection)){
+     fail('Choose a collection that matches this item type.');return
+   }
+   const details={...d,specs,condition:electronics?conditions[0]:d.condition}
    submitting.current=true;wait(true);lock(true);fail('')
    try{
      if(creating){
@@ -127,15 +159,20 @@ export function EditItem({item,items,cancel,saved,lock}:Props){
     <div className="sheet identity">
       <h2>Item type &amp; collection</h2>
       <div className="fields">
-       <label>Item type<select value={custom?'Other':form.itemType} onChange={e=>chooseType(e.target.value)}>
+       <label>Item type<select value={other?'Other':form.itemType} onChange={e=>chooseType(e.target.value)}>
          <option value="">Select item type</option>
          {itemTypes.map(t=><option key={t}>{t}</option>)}
+         <option value="Other">+ Add item type…</option>
        </select></label>
-       <label>Collection<input required list="groups" maxLength={60} value={form.collection} onChange={e=>edit({...form,collection:e.target.value})}/></label>
-       <datalist id="groups">{list([...groups,...items.map(i=>i.collection)]).map(x=><option key={x}>{x}</option>)}</datalist>
+       <Choice label="Collection" maxLength={60} value={form.collection} required
+         values={validGroups} empty="Choose collection" change={switchGroup}
+         allowNew={fitsCollection(form.itemType,'Custom collection')}/>
       </div>
-      {custom&&<label>Custom item type<input maxLength={80} placeholder="e.g. Oscilloscope" value={form.itemType==='Other'?'':form.itemType}
+      {other&&<label>Custom item type<input required maxLength={80} autoFocus placeholder="e.g. Oscilloscope" value={form.itemType==='Other'?'':form.itemType}
+        onBlur={()=>chooseType(form.itemType.trim())}
         onChange={e=>edit({...form,itemType:e.target.value||'Other'})}/></label>}
+      <small className="group-hint" aria-live="polite">{hint||(
+        active?'Showing item types for '+active+'.':'Choose a type to narrow the collections, or choose a collection first.')}</small>
     </div>
     <aside className="side">
       {creating&&<section className="sheet"><PhotoPicker {...{photos,index,select,add,remove,busy}}/></section>}
@@ -149,20 +186,29 @@ export function EditItem({item,items,cancel,saved,lock}:Props){
         {reusable.map(x=><option value={x.id} key={x.id}>{nameOf(x)} · {x.id}</option>)}</select>
     </details>}
     <div className="fields">
-     {Object.entries(textFields).map(([k,label])=><label key={k}>{label}<input maxLength={({title:150,manufacturer:90,model:120,partNumber:120,revision:64,serial:128})[k as keyof typeof textFields]}
+     {Object.entries(textFields).map(([k,label])=>k==='manufacturer'?
+       <Choice key={k} label={label} value={d.manufacturer} maxLength={90}
+         values={choices([...items.map(i=>i.details.manufacturer),...(electronics?['Vishay','Texas Instruments','Murata','Panasonic','Nichicon','KEMET']:
+           ['Intel','AMD','IBM','Apple','Commodore','Motorola','Western Digital','Seagate','Sony','Nintendo','Sega'])])}
+         change={manufacturer=>patch({manufacturer})}/>:<label key={k}>{label}<input maxLength={({title:150,manufacturer:90,model:120,partNumber:120,revision:64,serial:128})[k as keyof typeof textFields]}
         value={d[k as keyof typeof textFields]} onChange={e=>patch({[k]:e.target.value})}/></label>)}
-     <label>Condition<select value={d.condition} onChange={e=>patch({condition:e.target.value})}>{conditions.map(c=><option key={c}>{c}</option>)}</select></label>
+     {!electronics&&<label>Condition<select value={d.condition} onChange={e=>patch({condition:e.target.value})}>{conditions.map(c=><option key={c}>{c}</option>)}</select></label>}
      <label>Quantity<input type="number" min={1} max={1000000} required value={d.quantity||''} onChange={e=>patch({quantity:Number(e.target.value)})}/></label>
     </div>
-    {!item.parentId&&<label>Location<input list="storage" value={form.location} maxLength={100} onChange={e=>edit({...form,location:e.target.value})} placeholder="Optional"/>
-      <datalist id="storage">{list(items.map(i=>i.location)).map(p=><option key={p}>{p}</option>)}</datalist></label>}
+    {!item.parentId&&<Choice label="Location" value={form.location} maxLength={100} empty="Optional"
+      values={choices(items.map(x=>x.location))} change={location=>edit({...form,location})}/>}
+    <small className="choice-note">Missing an option? Choose + Add. Saved values appear in future lists.</small>
     <section className="block">
       <h2>{form.itemType?form.itemType+' specifications':'Specifications'}</h2>
-      <div className="fields">{specFields.map(k=><label key={k}>{k}
+      <div className="fields">{specFields.map(k=>{
+        const options=specOptions(k,form.itemType,peers.map(p=>p.details.specs[k]??''))
+        if(options.length&&known.includes(k))return <Choice key={k} label={k} values={options}
+          value={d.specs[k]??''} maxLength={300} change={v=>spec(k,v)}/>
+        return <label key={k}>{k}
         <div className="inline"><input value={d.specs[k]??''} maxLength={300} onChange={e=>spec(k,e.target.value)}/>
          {!known.includes(k)&&<button type="button" aria-label={'Remove '+k} onClick={()=>{
            const specs={...d.specs};delete specs[k];patch({specs})}}><Trash2/></button>}</div>
-      </label>)}</div>
+      </label>})}</div>
       <div className="inline spacing"><input aria-label="Custom specification" placeholder="Custom field, e.g. RAMDAC" maxLength={60}
         value={key} onChange={e=>enter(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addSpec()}}}/>
         <button type="button" disabled={!key.trim()||specFields.length>=40} onClick={addSpec}><Plus/>Add field</button></div>

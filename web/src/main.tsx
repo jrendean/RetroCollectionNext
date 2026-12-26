@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Layers,Boxes,Menu,Search,Plus,Camera,ChevronRight,ArrowLeft,Trash2,LogOut,MapPin,RefreshCw,Package,ArrowRight,X,Library} from 'lucide-react'
 import {request} from './media'
-import {type Item,change,endpoint,nameOf,whereabouts} from './catalog'
+import {type Item,isComponent,change,endpoint,nameOf,whereabouts} from './catalog'
 import {groupsOf,newItem} from './groups'
 import {Collections,InventoryList} from './Collections'
 import {EditItem} from './EditItem'
@@ -125,7 +125,7 @@ function App(){
        {term&&<button aria-label="Clear search" onClick={()=>search('')}><X/></button>}
       </div>
       <button className="icon small-search" aria-label="Show search" disabled={locked} onClick={()=>{find(!mobile);toggle(false);if(!mobile)requestAnimationFrame(()=>ref.current?.focus())}}><Search/></button>
-      <button className="primary new-item" aria-label="Add item" disabled={locked} onClick={()=>add(group)}><Plus/><span>Add item</span></button>
+      <button className="primary new-item" aria-label="Add item" disabled={locked} onClick={()=>add(screen==='inventory'?group:'')}><Plus/><span>Add item</span></button>
       <div className="popup">
         <button className="icon menu-switch" aria-label="Navigation menu" disabled={locked} aria-expanded={menu} onClick={()=>toggle(!menu)}><Menu/></button>
         {menu&&<div className="flyout">
@@ -173,7 +173,7 @@ function App(){
      <section className="sheet description">
       <small>{[record.collection,record.itemType,record.id].filter(Boolean).join(' · ')}</small>
       <h1>{nameOf(record)}</h1>
-      <div className="row"><span className="flag">{record.details.condition}</span><small>Qty {record.details.quantity}</small></div>
+      <div className="row">{!isComponent(record.collection)&&<span className="flag">{record.details.condition}</span>}<small>Qty {record.details.quantity}</small></div>
       {whereabouts(record,items)&&<p><MapPin/>{whereabouts(record,items)}</p>}
       <button className="primary" onClick={()=>go('edit')}>Edit details</button>
           <dl>{Object.entries({Manufacturer:record.details.manufacturer,Model:record.details.model,'Part number':record.details.partNumber,

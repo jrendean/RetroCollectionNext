@@ -82,7 +82,7 @@ export function Review({item,fields,apply}:Props){
           {config.search&&<label className="tick"><input type="checkbox" checked={search}
             onChange={()=>web(!search)}/>Allow one paid web search for specs, manuals and drivers</label>}
         </fieldset>
-        {quote&&<p role="status">Estimated USD ${quote.estimate.toFixed(5)} for {photos.length} photos, {selected.length} fields and {search?'up to one web search':'no web search'}. Actual charges depend on tokens. Approval expires after three minutes.</p>}
+        {quote&&<p role="status">Estimated USD ${quote.estimate.toFixed(5)} for {photos.length} photos, {selected.length} fields and {search?'up to one web search':'no web search'}. The estimate allows for 1,500 output tokens. Actual usage varies. Approval expires after three minutes.</p>}
         <button type="button" disabled={busy||(!photos.length&&!selected.length)||config.count>=config.daily} onClick={run}>
           {busy?'Working…':quote?'Approve and send to OpenAI':'Estimate cost locally'}</button>
       </>}

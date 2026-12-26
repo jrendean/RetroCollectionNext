@@ -8,7 +8,9 @@ export type Item={
   id:string; collection:string; createdUtc:string; photos:string[]; photoVersion:string; inInventory:boolean
   itemType:string; location:string; notes:string; details:Profile; version:string; parentId:string|null;slot:string|null
 }
-export const conditions=['Untested','Working','Partially working','Faulty','For parts']
+import policy from './collection-rules.json'
+export const conditions=policy.conditions
+export const isComponent=(name:string)=>name.trim().toLowerCase()===policy.components.toLowerCase()
 export const attributes:Record<string,string[]>={
   Computer:['Platform','Chassis','Power supply','Firmware','Operating system'],
   Motherboard:['Form factor','Chipset','CPU socket','Memory banks','Expansion slots','Power connectors','Battery','BIOS'],
@@ -44,7 +46,6 @@ Object.assign(attributes,{
  'Printed circuit board':['Board number','Function','Connectors','Chipset','Power'],
  Software:['Platform','Publisher','Version','Media','Release year','Language']
 })
-export const itemTypes=[...Object.keys(attributes),'Other']
 export const nameOf=(d:Item)=>d.details.title||[d.details.manufacturer,d.details.model].filter(Boolean).join(' ')||d.itemType||'Unidentified item'
 export const endpoint=(d:Item)=>'items/'+d.id
 
@@ -78,7 +79,7 @@ export function filterCatalog(items:Item[],term:string,group:string,type:string,
     if(group&&d.collection!==group||type&&d.itemType!==type)return false
     if(state==='Loose'&&d.parentId||state==='Installed'&&!d.parentId||
        state==='Assemblies'&&!items.some(i=>i.parentId===d.id))return false
-    if(conditions.includes(state)&&d.details.condition!==state)return false
+    if(conditions.includes(state)&&(isComponent(d.collection)||d.details.condition!==state))return false
     if(!term.trim())return true
     const text=[d.id,d.collection,d.itemType,d.notes,whereabouts(d,items),
         ...Object.values(d.details).filter(x=>typeof x==='string'),...Object.entries(d.details.specs).flat()].join(' ').toLowerCase()

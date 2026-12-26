@@ -66,6 +66,8 @@ public static class Inventory
             !Text(input.ItemType,80)||!Text(input.Location,100)||!Text(input.Notes,1200)||
             input.Details==null||!input.Details.Valid())
             return Results.BadRequest("Check the item fields, quantities and HTTPS references.");
+        if(!CollectionRules.Compatible(input.Collection,input.ItemType))
+            return Results.BadRequest(CollectionRules.Mismatch);
         if(row.ParentId!=null && input.Location.Trim()!=row.Location)
             return Results.BadRequest("Remove the part before moving it to storage.");
         if(input.Details.Quantity>1 && (row.ParentId!=null||await db.Drafts.AnyAsync(d=>d.ParentId==id)))
@@ -146,6 +148,8 @@ public static class Inventory
         if(!Text(build.Title,150)||string.IsNullOrWhiteSpace(build.Title)||!Text(build.Location,100)
             ||!Text(build.Collection,60)||string.IsNullOrWhiteSpace(build.Collection)||build.Key==Guid.Empty
             ||build.Components is not {Count:>0 and <=100})return Results.BadRequest("Name the system and choose its parts.");
+        if(!CollectionRules.Compatible(build.Collection,"Computer"))
+            return Results.BadRequest(CollectionRules.Mismatch);
         await using var tx=await db.Database.BeginTransactionAsync();
         var rows=await db.Drafts.FromSqlRaw("SELECT * FROM dbo.Drafts WITH (UPDLOCK,HOLDLOCK)")
             .ToDictionaryAsync(x=>Draft.Code(x.Id));
