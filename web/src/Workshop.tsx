@@ -9,9 +9,12 @@ function Summary({item}:{item:Item}){
   return <><strong>{nameOf(item)}</strong><small>{item.id} · {item.itemType} {item.slot&&' · '+item.slot}</small></>
 }
 
+import {Choice,choices} from './Choice'
+import {groupsOf,collectionsFor,fitsCollection} from './groups'
+
 export function Build({items,cancel,done,initial}:{initial?:string;items:Item[];cancel:()=>void;done:(d:Item)=>void}){
  const [title,setTitle]=useState('')
- const [collection,group]=useState(initial||'PC')
+ const [collection,group]=useState(initial&&fitsCollection('Computer',initial)?initial:'PC')
  const [location,place]=useState('')
  const [q,search]=useState('')
  const [selected,pick]=useState<Item[]>([])
@@ -44,11 +47,11 @@ export function Build({items,cancel,done,initial}:{initial?:string;items:Item[];
     <section className="box">
       <h2>New system</h2>
       <label>System name<input maxLength={150} value={title} onChange={e=>setTitle(e.target.value)} placeholder="DOS gaming tower"/></label>
-      <label>Collection<input value={collection} maxLength={60} onChange={e=>group(e.target.value)}/></label>
-      <label>Location<input maxLength={100} value={location} onChange={e=>place(e.target.value)} placeholder="Optional"/></label>
+      <Choice label="Collection" value={collection} values={collectionsFor('Computer',groupsOf(items))} maxLength={60} required change={group}/>
+      <Choice label="Location" value={location} values={choices(items.map(i=>i.location))} maxLength={100} empty="Optional" change={place}/>
       <div className="block"><h3>Selected parts ({selected.length+included.length})</h3>
       {[...selected,...included].map(d=><p key={d.id}>{nameOf(d)} · {d.id} {d.parentId&&'on '+d.parentId}</p>)}</div>
-      <button onClick={submit} className="primary save" disabled={busy||!title.trim()||!collection.trim()||selected.length===0}>
+      <button onClick={submit} className="primary save" disabled={busy||!title.trim()||!collection.trim()||!fitsCollection("Computer",collection)||selected.length===0}>
         <Plus/>{busy?'Building…':'Create system'}</button>
       {msg&&<p role="alert">{msg}</p>}
     </section>

@@ -16,6 +16,10 @@ Open **RetroCollectionNext.slnx** in Visual Studio with .NET 10 support. The sol
 
 ## Cataloging
 
+Use **Add item** in a collection for its compatible types, or start from the home page to pick any type. A capacitor selects Electronic components. A game cartridge selects Video games. A shared part such as a CPU keeps your chosen computer collection. Clear the type to change families. Older mismatches are corrected in the form for review when you edit. Existing records keep their original data until Save.
+
+**Condition** applies to systems and parts outside Electronic components. Search or filter by the current state. Record dated test results and repair details with **History**. Use **+ Add** for a new dropdown value, then save the item. Manufacturers and locations come from the inventory. Specification suggestions and custom fields come from items of the same type. Editing or deleting the last use of a custom value removes it from future lists. Fixed choices and compatibility live in `web/src/collection-rules.json` and preset values in `web/src/Choice.tsx`. The API and web app share the collection rules.
+
 Choose **Add item** from a collection or the header. Choose a type to see the built-in fields and custom field names from items of that type. Use one record per physical part or a quantity for a loose lot. Use the phone camera or photo library within the form. **Cancel** discards the form. Saving adds the item directly to inventory. The upgrade makes older drafts available there with the same numbers and photo references.
 
 Search across collections or open an item from its collection. Edit the details or photos there. A record can have eight images, 20 MiB each and 100 MiB combined. Originals can contain EXIF location data. Browser HEIC preview support varies. Before deleting a system or installed item, detach the relevant parts.

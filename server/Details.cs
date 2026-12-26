@@ -22,7 +22,7 @@ public sealed record Details
     public bool Valid() =>
         Title is {Length:<=150} && Manufacturer is {Length:<=90} && Model is {Length:<=120}
         && Revision is {Length:<=64} && PartNumber is {Length:<=120} && Serial is {Length:<=128}
-        && Condition is "Untested" or "Working" or "Partially working" or "Faulty" or "For parts"
+        && CollectionRules.ValidCondition(Condition)
         && Description is {Length:<=3000} && Quantity is >=1 and <=1000000
         && Sources is {Length:<=4000} && Sources.Split('\n',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).All(SafeUrl)
         && Specs is {Count:<=40} && Specs.All(p=>ValidSpecKey(p.Key)&&p.Value is {Length:<=300});

@@ -178,3 +178,8 @@ dd{margin:0;font-weight:600}
 @media(prefers-reduced-motion:reduce){
  *,*::after,*::before{transition:none!important;animation:none!important;scroll-behavior:auto!important}
 }
+.identity .group-hint,.choice-note{display:block;font-weight:400;line-height:1.45;color:var(--muted);margin:10px 0 0}
+.new-choice{min-width:0}
+.new-choice .text{font-size:13px;min-height:36px;text-decoration:underline}
+.fields select,.fields>label,.fields .new-choice{min-width:0;max-width:100%}
+.fields .new-choice input,.fields select{width:100%}

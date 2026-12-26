@@ -12,6 +12,7 @@ public record Report(List<Suggestion> Suggestions,List<string> Sources,int Input
 public sealed class Research(IConfiguration config, IHttpClientFactory factory, ILogger<Research> logger)
 {
     private const string Model="gpt-5-nano";
+    private const int OutputAllowance=1500;
     private readonly bool enabled=config.GetValue<bool>("Research:Enabled") &&
         !string.IsNullOrWhiteSpace(config["Research:ApiKey"]);
     private readonly int daily=Math.Clamp(config.GetValue("Research:CallsPerDay",5),0,50);
@@ -67,7 +68,7 @@ public sealed class Research(IConfiguration config, IHttpClientFactory factory, 
         }
         // Planning estimate, not a provider-enforced dollar ceiling. 768 px JPEG at 32px tiles.
         var input=600+JsonSerializer.Serialize(data.Fields).Length+data.Images.Length*1417+(data.Search?8000:0);
-        var estimate=(input*0.05m+1000*0.40m)/1_000_000m+(data.Search?0.01m:0m);
+        var estimate=(input*0.05m+OutputAllowance*0.40m)/1_000_000m+(data.Search?0.01m:0m);
         return Results.Ok(new {ticket,estimate});
     }
 
@@ -121,7 +122,7 @@ public sealed class Research(IConfiguration config, IHttpClientFactory factory, 
         var content=new List<object>{new {type="input_text",text=JsonSerializer.Serialize(input.Fields)}};
         content.AddRange(input.Images.Select(image=>new {type="input_image",image_url=image,detail="high"}));
         var payload=new Dictionary<string,object>{
-            ["model"]=Model,["store"]=false,["max_output_tokens"]=1500,
+            ["model"]=Model,["store"]=false,["max_output_tokens"]=OutputAllowance,
             ["reasoning"]=new {effort="minimal"},
             ["instructions"]="""
                 Identify the vintage computer, component or game. Compare all views. Inputs,

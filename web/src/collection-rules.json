@@ -1,0 +1,56 @@
+{
+  "computers": [
+    "PC",
+    "Apple",
+    "Amiga",
+    "Commodore"
+  ],
+  "games": "Video games",
+  "components": "Electronic components",
+  "computerTypes": [
+    "Computer",
+    "Motherboard",
+    "CPU",
+    "Memory",
+    "Video card",
+    "Sound card",
+    "Network card",
+    "Drive",
+    "Controller",
+    "Power supply",
+    "Peripheral",
+    "Floppy drive",
+    "Hard drive",
+    "Optical drive",
+    "Monitor",
+    "Keyboard",
+    "Mouse",
+    "Software"
+  ],
+  "gameTypes": [
+    "Console",
+    "Game",
+    "Game console",
+    "Game cartridge",
+    "Game disc"
+  ],
+  "componentTypes": [
+    "IC",
+    "Resistor",
+    "Capacitor",
+    "Transistor",
+    "Diode",
+    "Connector",
+    "Printed circuit board"
+  ],
+  "conditions": [
+    "Untested",
+    "Working",
+    "Tested",
+    "Repaired",
+    "Partially working",
+    "Needs repair",
+    "Faulty",
+    "For parts"
+  ]
+}

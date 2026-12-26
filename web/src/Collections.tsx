@@ -1,7 +1,7 @@
 import {useEffect,useState,useRef} from 'react'
 import {ChevronRight,ChevronLeft,Plus,ArrowUpRight,Box,ImageOff,Download,RefreshCw,Boxes,Layers} from 'lucide-react'
-import {type Item,nameOf,conditions,download,filterCatalog,whereabouts} from './catalog'
-import {collections,groupsOf} from './groups'
+import {type Item,isComponent,nameOf,conditions,download,filterCatalog,whereabouts} from './catalog'
+import {collections,groupsOf,fitsCollection} from './groups'
 
 export type Show={items:Item[];open:(d:Item)=>void;add:(group:string)=>void;view:(group:string)=>void}
 const count=(n:number)=>n+' item'+(n===1?'':'s')
@@ -96,18 +96,18 @@ export function InventoryList({items,open,add,view,group,term,clear,refresh,buil
   <div className="page-title">
     <div><h1>{group||'Inventory'}</h1><p role="status">{count(found.length)}{hasFilter?' matching your filters':''}</p></div>
     <div className="row">
-      <button className="secondary" disabled={!items.some(d=>!d.parentId&&d.details.quantity===1)} onClick={build}><Boxes/>Create system</button>
+      {fitsCollection('Computer',group)&&<button className="secondary" disabled={!items.some(d=>!d.parentId&&d.details.quantity===1)} onClick={build}><Boxes/>Create system</button>}
       <button className="icon" aria-label="Refresh inventory" onClick={refresh}><RefreshCw/></button>
       <button className="icon" aria-label="Export matching items" title="Export JSON" disabled={!found.length} onClick={()=>download(found)}><Download/></button>
     </div>
   </div>
   <div className="filters">
-    <select aria-label="Filter collection" value={group} onChange={e=>view(e.target.value)}>
+    <select aria-label="Filter collection" value={group} onChange={e=>{kind('');filter('');view(e.target.value)}}>
       <option value="">All collections</option>{options(groupsOf(items))}</select>
     <select aria-label="Filter type" value={type} onChange={e=>kind(e.target.value)}>
-      <option value="">All types</option>{options(items.map(d=>d.itemType))}</select>
+      <option value="">All types</option>{options(items.filter(d=>!group||d.collection.toLowerCase()===group.toLowerCase()).map(d=>d.itemType))}</select>
     <select aria-label="Filter status" value={state} onChange={e=>filter(e.target.value)}>
-      <option value="">All statuses</option>{options(['Loose','Installed','Assemblies',...conditions])}</select>
+      <option value="">All statuses</option>{options(['Loose','Installed','Assemblies',...(isComponent(group)?[]:conditions)])}</select>
     {hasFilter&&<button onClick={()=>{kind('');filter('');clear()}}>Clear filters</button>}
   </div>
   {!found.length?<div className="nothing sheet">
@@ -118,7 +118,7 @@ export function InventoryList({items,open,add,view,group,term,clear,refresh,buil
     {found.map(d=><button key={d.id} onClick={()=>open(d)}>
       {d.photos[0]?<img loading="lazy" src={d.photos[0]} alt=""/>:<span className="missing"><Artwork name={d.collection}/></span>}
       <span><b>{nameOf(d)} · {d.id}</b>
-        <small>{[d.collection,d.itemType,d.details.condition,whereabouts(d,items)].filter(Boolean).join(' · ')}</small>
+        <small>{[d.collection,d.itemType,!isComponent(d.collection)&&d.details.condition,whereabouts(d,items)].filter(Boolean).join(' · ')}</small>
         <small>{countPhotos(d)}{d.details.quantity>1?' · Qty '+d.details.quantity:''}{d.notes&&' · '+d.notes.slice(0,55)}</small>
       </span><ChevronRight/>
     </button>)}
