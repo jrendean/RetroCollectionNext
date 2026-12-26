@@ -5,13 +5,13 @@ using Microsoft.EntityFrameworkCore;
 public record ReviewInput(Dictionary<string,string> Fields,string[] Images,bool Search);
 public record Approval(Guid Ticket);
 public record Suggestion(string Field,string Value,string Evidence,string Confidence);
-public record Report(List<Suggestion> Suggestions,List<string> Sources,int InputTokens,int OutputTokens);
+public record Report(List<Suggestion> Suggestions,List<string> Sources,int InputTokens,int OutputTokens,int SearchRequests=0);
 
 // Optional external research. Local cataloging has no dependence on a paid service.
 public sealed class Research(IConfiguration config, ResearchProvider provider, IHttpClientFactory factory, ILogger<Research> logger)
 {
     private const int OutputAllowance=1500;
-    private readonly int daily=Math.Clamp(config.GetValue("Research:CallsPerDay",5),0,50);
+    private readonly int daily=Math.Clamp(config.GetValue("Research:CallsPerDay",5),0,5);
     private readonly bool search=config.GetValue<bool>("Research:AllowSearch");
     private readonly Dictionary<Guid,Quote> pending=new();
     private sealed record Quote(int Id,DateTime Expires,string Version,ReviewInput Input);
@@ -36,9 +36,17 @@ public sealed class Research(IConfiguration config, ResearchProvider provider, I
 
     public void Map(WebApplication app)
     {
-        app.MapGet("/api/research",async (Catalog db)=>{
+        app.MapGet("/api/research",async (Catalog db,CancellationToken cancellation)=>{
             var start=DateTime.UtcNow.Date;
-            var count=await db.ResearchRuns.CountAsync(r=>r.CreatedUtc>=start&&(r.Mode=="Simulation")==provider.Simulated);
+            var count=0;
+            if(provider.Enabled&&daily>0){
+                if(provider.Quota==null)count=await db.ResearchRuns.CountAsync(r=>r.CreatedUtc>=start&&(r.Mode=="Simulation")==provider.Simulated);
+                else try{
+                    count=await provider.Quota.Used(start,cancellation);
+                }catch(Exception ex) when(ex is Azure.RequestFailedException or AuthenticationFailedException or OperationCanceledException){
+                    return Results.Problem("Unable to verify the shared research allowance.",statusCode:503);
+                }
+            }
             return Results.Ok(new {enabled=provider.Enabled&&daily>0,search,model=provider.Simulated?"Offline":ResearchProvider.Model,provider=provider.Name,daily,count});
         });
         var group=app.MapGroup("/api/items/RC-{id:int}/research");
@@ -64,7 +72,7 @@ public sealed class Research(IConfiguration config, ResearchProvider provider, I
         }
         // Planning estimate, not a provider-enforced dollar ceiling. 768 px JPEG at 32px tiles.
         var input=600+JsonSerializer.Serialize(data.Fields).Length+data.Images.Length*1417+(data.Search?8000:0);
-        var estimate=(input*0.05m+OutputAllowance*0.40m)/1_000_000m+(data.Search?provider.SearchPrice:0m);
+        var estimate=(input*0.05m+OutputAllowance*0.40m)/1_000_000m+(data.Search?3*provider.SearchPrice:0m);
         return Results.Ok(new {ticket,estimate=provider.Simulated?0m:estimate});
     }
 
@@ -90,7 +98,7 @@ public sealed class Research(IConfiguration config, ResearchProvider provider, I
                     return Results.Conflict("Refresh this changed item before requesting research.");
             }
             var today=DateTime.UtcNow.Date;
-            if(await db.ResearchRuns.CountAsync(x=>x.CreatedUtc>=today&&(x.Mode=="Simulation")==provider.Simulated,cancellation)>=daily)
+            if(provider.Quota==null&&await db.ResearchRuns.CountAsync(x=>x.CreatedUtc>=today&&(x.Mode=="Simulation")==provider.Simulated,cancellation)>=daily)
                 return Results.Conflict("Daily AI request limit reached. Resets at midnight UTC.");
             db.Add(run);
             await db.SaveChangesAsync(cancellation);
@@ -98,6 +106,11 @@ public sealed class Research(IConfiguration config, ResearchProvider provider, I
         }
 
         try {
+            if(provider.Quota!=null&&!await provider.Quota.Reserve(run.CreatedUtc,daily,cancellation)){
+                run.Outcome="Blocked";
+                await db.SaveChangesAsync();
+                return Results.Conflict("Five shared lookups used. Resets at midnight UTC.");
+            }
             var response=await Analyze(quote.Input,cancellation);
             run.Outcome="Completed";
             run.InputTokens=response.InputTokens;
@@ -143,6 +156,7 @@ public sealed class Research(IConfiguration config, ResearchProvider provider, I
             payload["reasoning"]=new {effort="low"};
             payload["tools"]=new[]{new {type="web_search",search_context_size="low"}};
             payload["include"]=new[]{"web_search_call.action.sources"};
+            payload["tool_choice"]="required";
             payload["max_tool_calls"]=1;
         }
         using var req=await provider.Request(token);
@@ -182,6 +196,9 @@ public sealed class Research(IConfiguration config, ResearchProvider provider, I
             s.Value is {Length:>0 and <=300} && s.Evidence is {Length:>0 and <=500} &&
             s.Confidence is "low" or "medium" or "high").DistinctBy(s=>s.Field).Take(12).ToList();
         var usage=root.GetProperty("usage");
-        return new(suggestions,sources,usage.GetProperty("input_tokens").GetInt32(),usage.GetProperty("output_tokens").GetInt32());
+        var requests=root.TryGetProperty("tool_usage",out var tools)&&tools.ValueKind==JsonValueKind.Object&&
+            tools.TryGetProperty("web_search",out var web)&&web.ValueKind==JsonValueKind.Object&&
+            web.TryGetProperty("num_requests",out var n)&&n.ValueKind==JsonValueKind.Number&&n.TryGetInt32(out var calls)?calls:0;
+        return new(suggestions,sources,usage.GetProperty("input_tokens").GetInt32(),usage.GetProperty("output_tokens").GetInt32(),requests);
     }
 }

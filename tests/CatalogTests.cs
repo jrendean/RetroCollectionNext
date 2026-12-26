@@ -93,11 +93,13 @@ public class CatalogTests
             output=new object[]{
                 new {action=new {sources=new[]{new{url="javascript:fake()"},new{url="https://www.asus.com/"}}}},
                 new {content=new[]{new{text=JsonSerializer.Serialize(data)}}}
-            },usage=new {input_tokens=200,output_tokens=140}
+            },usage=new {input_tokens=200,output_tokens=140},
+            tool_usage=new {web_search=new {num_requests=3}}
         });
         var report=Research.Parse(reply);
         Assert.Equal("P5A",Assert.Single(report.Suggestions).Value);
         Assert.Equal("https://www.asus.com/",Assert.Single(report.Sources));
         Assert.Equal(200,report.InputTokens);
+        Assert.Equal(3,report.SearchRequests);
     }
 }

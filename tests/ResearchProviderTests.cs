@@ -14,6 +14,8 @@ public sealed class ResearchProviderTests
         config["Research:Deployment"]="catalog-nano";
         Assert.False(new ResearchProvider(config,true).Enabled);
         config["Research:Enabled"]="true";
+        Assert.False(new ResearchProvider(config,true).Enabled);
+        config["Research:QuotaAccount"]="quotatest";
         var azure=new ResearchProvider(config,false,new FakeCredential());
         Assert.True(azure.Enabled);
         using var request=await azure.Request(default);

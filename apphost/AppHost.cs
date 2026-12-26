@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Aspire.Hosting.Azure;
 using Azure.Provisioning.Sql;
 using Azure.Provisioning.Storage;
@@ -39,15 +40,22 @@ if(verify){
 }
 var app=builder.AddDotnetProject("capture","../server/RetroCollection.Api.csproj")
     .WithReference(catalog).WithReference(photos).WaitFor(photos).WaitFor(catalog);
-// Publish safe defaults. Only a local, non-isolated trial can take debug overrides.
+// Keep real research off for LAN trials and tests. Azure resolves resource names from Bicep.
+var loopback=(builder.Configuration["LanAddress"]??"127.0.0.1")=="127.0.0.1";
+var debug=local&&!isolated&&loopback;
+var cli=Path.GetFullPath(Path.Combine(builder.AppHostDirectory,"../work/azure-cli/bin"));
+if(debug&&File.Exists(Path.Combine(cli,"az.cmd")))
+    app.WithEnvironment("PATH",cli+Path.PathSeparator+Environment.GetEnvironmentVariable("PATH"));
+if(debug)builder.Configuration.AddJsonFile(Path.GetFullPath(Path.Combine(builder.AppHostDirectory,"../work/research.local.json")),optional:true,reloadOnChange:false);
 void ResearchSetting(string name,string fallback)
 {
-    var value=local&&!isolated?builder.Configuration["Research:"+name]:null;
+    var value=debug?Environment.GetEnvironmentVariable("Research__"+name)??builder.Configuration["Research:"+name]:null;
     app.WithEnvironment("Research__"+name,value??fallback);
 }
 ResearchSetting("Provider","AzureOpenAI");
 ResearchSetting("AzureResourceName","");
-ResearchSetting("Deployment","gpt-5-nano");
+ResearchSetting("Deployment","catalog-nano");
+ResearchSetting("QuotaAccount","");
 ResearchSetting("Enabled","false");
 ResearchSetting("CallsPerDay","0");
 ResearchSetting("AllowSearch","false");

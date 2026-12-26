@@ -1,3 +1,4 @@
+using Azure.Storage.Blobs;
 using System.Net.Http.Headers;
 using System.Text.RegularExpressions;
 using Azure.Core;
@@ -8,6 +9,7 @@ public sealed class ResearchProvider
 {
     public const string Model="gpt-5-nano";
     public string Name {get;}
+    public ResearchQuota? Quota {get;}
     public string Deployment {get;}
     public bool Enabled {get;}
     public bool Simulated=>Name=="Simulation";
@@ -33,7 +35,10 @@ public sealed class ResearchProvider
                 Deployment=settings["Deployment"]??Model;
                 if(!Regex.IsMatch(Deployment,@"\A[A-Za-z0-9_-]{1,64}\z"))return;
                 endpoint=new Uri($"https://{account}.openai.azure.com/openai/v1/responses");
+                var counter=settings["QuotaAccount"]??"";
+                if(!Regex.IsMatch(counter,@"\A[a-z0-9]{3,24}\z"))return;
                 credential=testCredential??(local?new AzureCliCredential():Access.Identity(config));
+                Quota=new ResearchQuota(new BlobContainerClient(new Uri($"https://{counter}.blob.core.windows.net/approvals"),credential));
                 Enabled=true;
                 break;
             case "OpenAI":

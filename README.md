@@ -42,7 +42,11 @@ The local catalog uses SQL volume retrocollectionnext-sql and Blob emulator volu
 
 ## Optional research
 
-Ordinary editing and saving never call a model. Aspire supplies the same Research settings to the API locally and in the generated App Service Bicep. Defaults are AzureOpenAI, no account, gpt-5-nano deployment, disabled, zero calls per UTC day, search off. The deployment overlay verifies these defaults. It provisions no AI service or permissions.
+Editing and saving never invoke inference. On Add item or Edit details, open **Research with AI**, select public fields or up to two photos, optionally check web search, review the local estimate and explicitly approve. GPT-5 nano uses a pay-as-you-go Global Standard deployment. Search is separately opt-in for each approval. The model can return manufacturer references for specifications, datasheets, manuals and drivers. Inspect the links before using them.
+
+**Five live approvals per UTC day across App Service and Aspire combined.** The API reserves one slot before any model request, even if the provider fails. Estimates, viewing results, saving and simulations do not use live slots. Attempts reset at 00:00 UTC. One web tool invocation can issue several billable requests. The estimate assumes three search requests for a web-enabled lookup. Actual charges vary. The Azure budget is an alert only.
+
+Aspire owns the setting names and publishes disabled raw defaults. The generated App Service overlay binds the account, model deployment and shared counter from the two research modules, enables research, permits optional search and sets five calls. The standard CI release ships code only. Apply infrastructure changes separately after preview. Azure SQL, the private photo store and local emulators remain independent. An isolated, Entra-only Standard LRS account holds zero-byte UTC date/slot markers in the private approvals container. There are no inventory identifiers or content in that container. The app and the developer have container-scoped Blob access. Existing catalog network rules stay in effect. The server refuses live Azure research without the shared counter. SQL keeps local per-attempt audit data. Only catalog approvals use this allowance. Separate Azure CLI or portal requests are billed independently.
 
 ### Debug without a bill
 
@@ -58,15 +62,32 @@ $env:Research__AllowSearch='true'
 
 In Add item or Edit details, open Research with AI. Choose public markings or a test photo, estimate and run the simulation. It uses the normal approval, version checks, SQL quota accounting and review screen, returns a fixed sample suggestion and an optional example link, and sends nothing externally. Applied examples become real local edits if saved. Simulation has a separate daily counter. Stop Aspire and close that shell to clear the overrides. Production refuses simulation. Verification uses isolated SQL and Blob emulators and mock providers.
 
-### Optional live debugging
+### Live debugging with Aspire
 
-Use the same Azure OpenAI account and **GPT-5 nano Global Standard** deployment for both environments. There is no local Azure OpenAI or Microsoft Web IQ emulator. Live local calls send selected data to Azure and incur real charges. Use a loopback-only trial, sign in with `az login` on the API process PATH, and scope the Cognitive Services OpenAI User role on that account to the developer and App Service managed identity. Keep SQL and Blob local for debugging.
+Use the loopback trial. Sign in with `az login` as the owner and select the catalog subscription. A local app reads the optional ignored `work/research.local.json` when launched from Aspire or Visual Studio. This workstation already has that file. To set up another workstation, run the following in PowerShell with the Azure CLI available. Only the allowlisted resource names and switches are written.
 
-Use `Research__Provider=AzureOpenAI`, `Research__AzureResourceName` (account name only), `Research__Deployment` (deployment name), `Research__Enabled=true` and a small positive `Research__CallsPerDay`. Leave `Research__AllowSearch=false` until separately approved. Set local values in the Aspire host environment and restart. For Azure, review the generated defaults and identity grants before an infrastructure rollout. A code release alone does not update App Service settings. Direct OpenAI via Aspire requires explicit `OpenAI` selection in Aspire and a server-only `Research__ApiKey` from a private secret source. Direct provider usage is billed separately.
+```powershell
+$site = az webapp list -g RetroCollection --query '[0].name' -o tsv
+if ($LASTEXITCODE -or !$site) { throw 'Select the catalog subscription.' }
+$rows = az webapp config appsettings list -g RetroCollection -n $site --query "[?starts_with(name, 'Research__')].[name,value]" -o json | ConvertFrom-Json
+if ($LASTEXITCODE) { throw 'Cannot read research configuration.' }
+$settings = @{}
+foreach ($pair in $rows) {
+    if ($pair[0] -match '^Research__(Provider|AzureResourceName|Deployment|QuotaAccount|Enabled|CallsPerDay|AllowSearch)$') {
+        $settings[$Matches[1]] = $pair[1]
+    }
+}
+if ($settings.Count -ne 7 -or $settings.Provider -ne 'AzureOpenAI') { throw 'Check live configuration.' }
+New-Item work -ItemType Directory -Force | Out-Null
+[IO.File]::WriteAllText("$PWD/work/research.local.json",(@{Research=$settings}|ConvertTo-Json))
+.\Start-Capture.ps1
+```
 
-Web search is opt-in per approval. Public search terms can leave the Azure boundary. One tool call may produce several billable requests. The estimate assumes one Web IQ Web Search request at $7 per thousand or a direct OpenAI web search at $10 per thousand, plus estimated tokens. Recheck [Web IQ rates](https://learn.microsoft.com/en-us/web-iq/resources/pricing) and [model prices](https://azure.microsoft.com/en-us/pricing/details/azure-openai/) before enabling. Limits count approved attempts, including failures. The Azure budget alert is advisory.
+Both debugging and production use managed tokens. The API uses Azure CLI locally and the assigned managed identity in Azure, each with Cognitive Services OpenAI User on this account. Local debugging recognizes Azure CLI on PATH or already available in work/azure-cli/bin. Set `Research__Enabled=false` in the shell or remove the ignored profile to disable live calls at restart. Environment variables override the local file. LAN trials and isolated verification ignore the live file. Simulation uses the offline approval path. Azure SQL and photos stay separate from local SQL and Azurite.
 
-Select just the fields and up to two photos to send. The browser re-encodes images to JPEG at up to 768 pixels without original EXIF. Readable serials and labels are still visible. The server holds the selection in memory for three minutes while you review the estimate. A single-use approval, a version check and a database-backed UTC daily allowance precede each outbound call. Attempts consume quota even if the provider fails. Price estimates in server/Research.cs are approximate. Review the evidence and links, apply individual suggestions and save your edits. Review source pages before downloading drivers. The app never downloads or runs them.
+Web search can take public terms outside the Azure compliance boundary. Review [Microsoft search rates](https://learn.microsoft.com/en-us/web-iq/resources/pricing) and [model prices](https://azure.microsoft.com/en-us/pricing/details/azure-openai/). The direct OpenAI provider uses separate billing and requires explicit configuration.
+
+Select just the fields and up to two photos to send. The browser re-encodes images to JPEG at up to 768 pixels without original EXIF. Readable serials and labels are still visible. The server holds the selection in memory for three minutes while you review the estimate. A single-use approval, a version check and the shared UTC quota reservation precede each outbound call. Attempts consume quota even if the provider fails. Price estimates in server/Research.cs are approximate. Review the evidence and links, apply individual suggestions and save your edits. Review source pages before downloading drivers. The app never downloads or runs them.
 
 ## Verify and package
 
