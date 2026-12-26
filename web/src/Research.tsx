@@ -6,9 +6,9 @@ import {useRef} from 'react'
 
 type Feature={provider:string;enabled:boolean;model:string;search:boolean;count:number;daily:number}
 type Suggestion={field:string;value:string;evidence:string;confidence:string}
-type Report={suggestions:Suggestion[];sources:string[];inputTokens:number;outputTokens:number;searchRequests?:number}
+type Report={ticket?:string;suggestions:Suggestion[];sources:string[];inputTokens:number;outputTokens:number;searchRequests?:number}
 type Estimate={ticket:string;estimate:number}
-type Props={item:Item;fields:Record<string,string>;apply:(key:string,value:string)=>void}
+type Props={item:Item;fields:Record<string,string>;requestId:string;apply:(key:string,value:string,ticket?:string)=>void}
 const toggle=(values:string[],key:string)=>values.includes(key)?values.filter(p=>p!==key):[...values,key]
 const fieldLabel=(s:string)=>s.replace(/^spec:/,'').replace(/([A-Z])/g,' $1')
 
@@ -25,7 +25,7 @@ async function reduce(url:string){
   return canvas.toDataURL('image/jpeg',0.87)
 }
 
-export function Review({item,fields,apply}:Props){
+export function Review({item,fields,requestId,apply}:Props){
   const [config,configure]=useState<Feature>()
   const recipient=config?.provider??"OpenAI"
   const simulated=recipient==="Simulation"
@@ -57,12 +57,12 @@ export function Review({item,fields,apply}:Props){
     try{
       if(!quote){
         const images=await Promise.all(photos.map(reduce))
-        estimate(await post<Estimate>('quote',{fields:JSON.parse(payload),images,search}))
+        estimate(await post<Estimate>('quote',{fields:JSON.parse(payload),images,search,requestId:item.id?undefined:requestId}))
       }else{
         estimate(undefined)
         try{
           const result=await post<Report>('check',{ticket:quote.ticket})
-          review(result);mark([])
+          review({...result,ticket:quote.ticket});mark([])
         }finally{refreshAllowance()}
       }
     }catch(e){fail(e instanceof Error?e.message:'Research failed.')}
@@ -104,11 +104,11 @@ export function Review({item,fields,apply}:Props){
       {results.suggestions.map(s=><div className="proposal" key={s.field}>
         <small>{fieldLabel(s.field)} · {s.confidence} confidence</small>
         <p>{fields[s.field]||'Unknown'} → <b>{s.value}</b></p><small>{s.evidence}</small>
-        <button type="button" disabled={applied.includes(s.field)} onClick={()=>{apply(s.field,s.value);mark([...applied,s.field])}}>
+        <button type="button" disabled={applied.includes(s.field)} onClick={()=>{apply(s.field,s.value,results.ticket);mark([...applied,s.field])}}>
           <Check/>{applied.includes(s.field)?'Applied':'Use suggestion'}</button></div>)}
       {!results.suggestions.length&&<p>No extra details suggested.</p>}
       {results.sources.map(url=><div key={url}><a href={url} target="_blank" rel="noreferrer">{new URL(url).hostname} <ExternalLink/></a>
-        <button type="button" onClick={()=>apply('sources',url)}>Add reference</button></div>)}
+        <button type="button" onClick={()=>apply('sources',url,results.ticket)}>Add reference</button></div>)}
       <small>{results.inputTokens} input tokens · {results.outputTokens} output tokens{!!results.searchRequests&&<> · {results.searchRequests} web requests</>}</small>
     </>}
     </>}

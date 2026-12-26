@@ -38,8 +38,9 @@ internal static class ResearchFlow
         await app.StartAsync();
         using var api=app.GetTestClient();
         const string path="/api/research/";
+        var key=Guid.NewGuid();
         async Task<Approval> Quote(){
-            var input=new ReviewInput(new(){["model"]="486"},[],true);
+            var input=new ReviewInput(new(){["model"]="486"},[],true,key);
             using var response=await api.PostAsJsonAsync(path+"quote",input);
             response.EnsureSuccessStatusCode();
             return (await response.Content.ReadFromJsonAsync<Approval>())!;
@@ -90,6 +91,25 @@ internal static class ResearchFlow
         Assert.Equal(3,provider.Calls);
         Assert.Equal(15,await Used());
         Assert.DoesNotContain(await db.Drafts.ToListAsync(),d=>!d.InInventory);
+        var created=new Draft {
+            RequestId=key,InInventory=true,Collection="PC",ItemType="CPU",Location="",Notes="",Photos="",
+            Details=new Details{Model="486DX"}.Encode()
+        };
+        var wrong=await db.Drafts.FirstAsync();
+        await Research.Link(db,wrong,[first.Ticket]);
+        var approved=await db.ResearchRuns.SingleAsync(r=>r.Id==first.Ticket);
+        Assert.Null(approved.AppliedUtc);
+        Assert.Equal(key,approved.PendingKey);
+        await Research.Link(db,created,[first.Ticket]);
+        db.Add(created);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var attached=await db.ResearchRuns.Where(x=>x.ItemId==created.Id).ToListAsync();
+        Assert.Equal(3,attached.Count);
+        Assert.NotNull(attached.Single(r=>r.Id==first.Ticket).AppliedUtc);
+        Assert.All(attached,r=>Assert.Null(r.PendingKey));
+        Assert.All(attached.Where(r=>r.Outcome!="Completed"),r=>Assert.Null(r.AppliedUtc));
+        Assert.Equal(15,await Used());
     }
 
     private sealed class FakeProvider : HttpMessageHandler

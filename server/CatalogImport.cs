@@ -81,7 +81,7 @@ public static class CatalogImport
     private static void Validate(Snapshot data,Photo[] files,ZipArchive archive)
     {
         Check(data.ExportedUtc!=default && data.CatalogVersions.All(v=>v!=null) &&
-            data.CatalogVersions.Select(v=>v.Version).Order().SequenceEqual([2,3]));
+            data.CatalogVersions.Select(v=>v.Version).Order().ToArray() is [2,3] or [2,3,4]);
         var paths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         long total=0;
         foreach(var file in files){
@@ -95,6 +95,7 @@ public static class CatalogImport
         var parents=new Dictionary<int,int?>();
         foreach(var item in data.Drafts){
             Check(item!=null && item.Id>0 && parents.TryAdd(item.Id,item.ParentId) && item.RequestId!=Guid.Empty &&
+                item.CreatedBy is null or {Length:<=128} && item.ModifiedBy is null or {Length:<=128} &&
                 item.CreatedUtc!=default && item.Collection!=null && item.ItemType!=null && item.Location!=null &&
                 item.Notes!=null && item.Photos is {Length:<=500} && item.Slot is null or {Length:<=64} &&
                 item.Details!=null && Details.Parse(item.Details) is { Specs:not null } details && details.Valid());
@@ -113,7 +114,7 @@ public static class CatalogImport
             }
             complete.UnionWith(chain);
         }
-        Check(data.Movements.All(m=>m!=null&&m.Id>0&&m.CreatedUtc!=default&&m.Description is {Length:<=1600}) &&
+        Check(data.Movements.All(m=>m!=null&&m.Id>0&&m.CreatedUtc!=default&&m.Description is {Length:<=1600}&&m.Actor is null or {Length:<=128}) &&
             data.ResearchRuns.All(r=>r!=null&&r.Id!=Guid.Empty&&r.CreatedUtc!=default&&
                 r.Mode is {Length:<=24}&&r.Outcome is {Length:<=24}));
     }
@@ -138,6 +139,8 @@ public static class CatalogImport
         const string sql="DELETE FROM dbo.CatalogVersions;\n"+CatalogExport.InsertRows;
         var param=new SqlParameter("@catalog",SqlDbType.NVarChar,-1){Value=JsonSerializer.Serialize(data)};
         await db.Database.ExecuteSqlRawAsync(sql,[param],cancel);
+        if(data.CatalogVersions.Length==2)
+            await db.Database.ExecuteSqlRawAsync("INSERT dbo.CatalogVersions(Version) VALUES(4)",cancel);
 
         var created=new List<(string Name,ETag Tag)>();
         try{

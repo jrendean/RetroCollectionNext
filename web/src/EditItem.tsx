@@ -28,6 +28,7 @@ export function EditItem({item,items,cancel,saved,lock}:Props){
  const [index,select]=useState(0)
  const previews=useRef(new Set<string>())
  const requestId=useRef(crypto.randomUUID())
+ const assisted=useRef(new Map<string,{ticket:string;value:string}>())
  const submitting=useRef(false)
  const photos=creating?newShots.map(s=>s.preview):item.photos
  // Compare saved values rather than object identity: reverting an edit restores a clean form.
@@ -120,7 +121,8 @@ export function EditItem({item,items,cancel,saved,lock}:Props){
  }
  const fields:Record<string,string>={title:d.title,manufacturer:d.manufacturer,model:d.model,partNumber:d.partNumber,
    revision:d.revision,itemType:form.itemType,...Object.fromEntries(Object.entries(d.specs).map(([k,v])=>['spec:'+k,v]))}
- function accept(k:string,v:string){
+ function accept(k:string,v:string,ticket?:string){
+   if(ticket)assisted.current.set(k==='sources'?v:k,{ticket,value:v})
    if(k==='sources')patch({sources:choices([...d.sources.split('\n'),v]).join('\n')})
    else if(k==='itemType')chooseType(v)
    else if(k.startsWith('spec:'))spec(k.slice(5),v)
@@ -135,17 +137,21 @@ export function EditItem({item,items,cancel,saved,lock}:Props){
      fail('Choose a collection that matches this item type.');return
    }
    const details={...d,specs,condition:electronics?conditions[0]:d.condition}
+   const acceptedRuns=[...new Set([...assisted.current].filter(([key,{value}])=>
+     fields[key]?.trim()===value.trim() || d.sources.split('\n').some(link=>link.trim()===key&&key===value)
+   ).map(([,result])=>result.ticket))]
    submitting.current=true;wait(true);lock(true);fail('')
    try{
      if(creating){
        const data=new FormData()
        data.set('requestId',requestId.current)
+       for(const ticket of acceptedRuns)data.append('acceptedRuns',ticket)
        for(const [field,value] of Object.entries({collection,itemType,location,notes}))data.set(field,value)
        data.set('details',JSON.stringify(details))
        for(const shot of newShots)data.append('photos',shot.file)
        saved(await (await request('items',{method:'POST',body:data})).json())
      }else{
-       saved(await change<Item>(item,'',{collection,itemType,location,notes,details},'PUT'))
+       saved(await change<Item>(item,'',{collection,itemType,location,notes,details,acceptedRuns},'PUT'))
      }
    }catch(e){fail((e as Error).message)}
    finally{submitting.current=false;wait(false);lock(false)}
@@ -173,7 +179,7 @@ export function EditItem({item,items,cancel,saved,lock}:Props){
     </div>
     <aside className="side">
       {creating&&<section className="sheet"><PhotoPicker {...{photos,index,select,add,remove,busy}}/></section>}
-      <Review item={reviewItem} fields={fields} apply={accept}/>
+      <Review item={reviewItem} requestId={requestId.current} fields={fields} apply={accept}/>
     </aside>
     <div className="sheet properties">
     <h2>Item details</h2>
