@@ -17,7 +17,7 @@ public sealed class ResearchQuota(BlobContainerClient container)
 
     public async Task<bool> Reserve(DateTime utc,int limit,CancellationToken cancellation)
     {
-        // Conditional creation is atomic even when Aspire and App Service approve concurrently.
+        // Conditional creation prevents concurrent approvals from claiming the same slot.
         for(int slot=1;slot<=limit;slot++){
             var marker=container.GetBlobClient(Prefix(utc)+slot);
             try{

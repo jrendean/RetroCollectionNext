@@ -2,7 +2,6 @@ using Azure.Storage.Blobs;
 using System.Net.Http.Headers;
 using System.Text.RegularExpressions;
 using Azure.Core;
-using Azure.Identity;
 
 // An explicit provider selection prevents a missing Azure setting from redirecting data to another service.
 public sealed class ResearchProvider
@@ -23,6 +22,8 @@ public sealed class ResearchProvider
         var settings=config.GetSection("Research");
         Deployment=Model;
         Name=settings["Provider"]??"OpenAI";
+        // Ignore stale launch profiles and inherited keys before constructing any live client.
+        if(local&&Name!="Simulation")return;
         if(!settings.GetValue<bool>("Enabled"))return;
         switch(Name){
             case "Simulation" when local:
@@ -37,7 +38,7 @@ public sealed class ResearchProvider
                 endpoint=new Uri($"https://{account}.openai.azure.com/openai/v1/responses");
                 var counter=settings["QuotaAccount"]??"";
                 if(!Regex.IsMatch(counter,@"\A[a-z0-9]{3,24}\z"))return;
-                credential=testCredential??(local?new AzureCliCredential():Access.Identity(config));
+                credential=testCredential??Access.Identity(config);
                 Quota=new ResearchQuota(new BlobContainerClient(new Uri($"https://{counter}.blob.core.windows.net/approvals"),credential));
                 Enabled=true;
                 break;

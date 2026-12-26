@@ -44,9 +44,13 @@ The local catalog uses SQL volume retrocollectionnext-sql and Blob emulator volu
 
 Editing and saving never invoke inference. On Add item or Edit details, open **Research with AI**, select public fields or up to two photos, optionally check web search, review the local estimate and explicitly approve. GPT-5 nano uses a pay-as-you-go Global Standard deployment. Search is separately opt-in for each approval. The model can return manufacturer references for specifications, datasheets, manuals and drivers. Inspect the links before using them.
 
-**Five live approvals per UTC day across App Service and Aspire combined.** The API reserves one slot before any model request, even if the provider fails. Estimates, viewing results, saving and simulations do not use live slots. Attempts reset at 00:00 UTC. One web tool invocation can issue several billable requests. The estimate assumes three search requests for a web-enabled lookup. Actual charges vary. The Azure budget is an alert only.
+**Five live approvals per UTC day in the hosted catalog.** The API reserves one slot before any model request, even if the provider fails. Estimates, viewing results, saving and simulations do not use live slots. Attempts reset at 00:00 UTC. One web tool invocation can issue several billable requests. The estimate assumes three search requests for a web-enabled lookup. Actual charges vary. The Azure budget is an alert only.
 
-Aspire owns the setting names and publishes disabled raw defaults. The generated App Service overlay binds the account, model deployment and shared counter from the two research modules, enables research, permits optional search and sets five calls. The standard CI release ships code only. Apply infrastructure changes separately after preview. Azure SQL, the private photo store and local emulators remain independent. An isolated, Entra-only Standard LRS account holds zero-byte UTC date/slot markers in the private approvals container. There are no inventory identifiers or content in that container. The app and the developer have container-scoped Blob access. Existing catalog network rules stay in effect. The server refuses live Azure research without the shared counter. SQL keeps local per-attempt audit data. Only catalog approvals use this allowance. Separate Azure CLI or portal requests are billed independently.
+Live lookups run only in the owner-authenticated App Service. The API tries to create one of five empty blobs named YYYY-MM-DD/1 through YYYY-MM-DD/5, without overwrite. An existing slot sends it to the next slot. After five, approval stops before inference. A new UTC date starts a fresh prefix. Attempts and token counts are also audited in the catalog SQL database. Neither the slot names nor their contents include catalog information. The counter enforces the in-app allowance only. Direct Azure usage is billed independently.
+
+The App Service managed identity has container-scoped Blob access. The keyless counter account uses the same capture subnet and Microsoft.Storage service endpoint as the photo account. The firewall denies other networks and has no trusted-service or IP bypass. The service endpoint still uses the normal Blob DNS name. A developer login alone cannot reach the counter from a PC outside that subnet. The dedicated account is separate from photo storage.
+
+Aspire publishes disabled raw settings. The Bicep overlay configures the production account, deployment, optional search and five daily approvals. The normal CI release deploys code only. Preview infrastructure changes separately.
 
 ### Debug without a bill
 
@@ -62,28 +66,11 @@ $env:Research__AllowSearch='true'
 
 In Add item or Edit details, open Research with AI. Choose public markings or a test photo, estimate and run the simulation. It uses the normal approval, version checks, SQL quota accounting and review screen, returns a fixed sample suggestion and an optional example link, and sends nothing externally. Applied examples become real local edits if saved. Simulation has a separate daily counter. Stop Aspire and close that shell to clear the overrides. Production refuses simulation. Verification uses isolated SQL and Blob emulators and mock providers.
 
-### Live debugging with Aspire
+### Manual testing
 
-Use the loopback trial. Sign in with `az login` as the owner and select the catalog subscription. A local app reads the optional ignored `work/research.local.json` when launched from Aspire or Visual Studio. To set up another workstation, run the following in PowerShell with the Azure CLI available. Only the allowlisted resource names and switches are written.
+Test paid photo identification, real web results and source quality manually after signing into the hosted catalog. The first step estimates cost locally. Only approve a live request when you are ready to send the selection. Network rules and owner authorization remain in force.
 
-```powershell
-$site = az webapp list -g RetroCollection --query '[0].name' -o tsv
-if ($LASTEXITCODE -or !$site) { throw 'Select the catalog subscription.' }
-$rows = az webapp config appsettings list -g RetroCollection -n $site --query "[?name=='Research__Provider' || name=='Research__AzureResourceName' || name=='Research__Deployment' || name=='Research__Enabled' || name=='Research__CallsPerDay' || name=='Research__AllowSearch' || name=='Research__QuotaAccount'].[name,value]" -o json | ConvertFrom-Json
-if ($LASTEXITCODE) { throw 'Cannot read research configuration.' }
-$settings = @{}
-foreach ($pair in $rows) {
-    if ($pair[0] -match '^Research__(Provider|AzureResourceName|Deployment|QuotaAccount|Enabled|CallsPerDay|AllowSearch)$') {
-        $settings[$Matches[1]] = $pair[1]
-    }
-}
-if ($settings.Count -ne 7 -or $settings.Provider -ne 'AzureOpenAI') { throw 'Check live configuration.' }
-New-Item work -ItemType Directory -Force | Out-Null
-[IO.File]::WriteAllText("$PWD/work/research.local.json",(@{Research=$settings}|ConvertTo-Json))
-.\Start-Capture.ps1
-```
-
-Both debugging and production use managed tokens. The API uses Azure CLI locally and the assigned managed identity in Azure, each with Cognitive Services OpenAI User on this account. Local debugging recognizes Azure CLI on PATH or already available in work/azure-cli/bin. Set `Research__Enabled=false` in the shell or remove the ignored profile to disable live calls at restart. Environment variables override the local file. LAN trials and isolated verification ignore the live file. Simulation uses the offline approval path. Azure SQL and photos stay separate from local SQL and Azurite.
+Aspire starts with research off. It ignores old work/research.local.json profiles. Local trial mode refuses both Azure OpenAI and direct OpenAI even when environment variables enable them. No Azure sign-in is needed to debug the catalog. Local database and photo emulation work without a cloud network connection. The optional loopback simulation above never sends a paid request. CI uses synthetic data, mocks and concurrent attempts against disposable blob emulation.
 
 Web search can take public terms outside the Azure compliance boundary. Review [Microsoft search rates](https://learn.microsoft.com/en-us/web-iq/resources/pricing) and [model prices](https://azure.microsoft.com/en-us/pricing/details/azure-openai/). The direct OpenAI provider uses separate billing and requires explicit configuration.
 
