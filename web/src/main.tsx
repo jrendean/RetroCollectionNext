@@ -10,6 +10,7 @@ import {Gallery,EditPhotos} from './Photos'
 import {Build,Workshop} from './Workshop'
 import './collections.css'
 import './forms.css'
+import {DraftContext,canLeave,type DraftState} from './navigation'
 
 type Screen='loading'|'home'|'inventory'|'add'|'detail'|'edit'|'photos'|'build'
 
@@ -32,15 +33,21 @@ function App(){
  const ref=useRef<HTMLInputElement>(null)
  const panel=useRef<HTMLDialogElement>(null)
  const connected=screen!=='loading'
- const locked=busy||['add','edit','photos','build'].includes(screen)
+ const draft=useRef<DraftState>({dirty:false,saving:false})
+ const [sequence,newDraft]=useState(0)
+ const leave=()=>!busy&&canLeave(draft.current)
  const filters=groupsOf(items)
  const backLabel=source==='inventory'?group||'Inventory':'Collections'
  function go(next:Screen,message=''){
    toggle(false);find(false);report('');notify(message);setScreen(next)
    if(next!=='inventory')window.scrollTo(0,0)
  }
- function home(){search('');choose('');go('home')}
+ function home(){
+   if(!leave())return
+   search('');choose('');go('home')
+ }
  function view(collection:string,reset=true){
+   if(!leave())return
    choose(collection);if(reset)search('');go('inventory');window.scrollTo(0,0)
  }
  function open(d:Item,note=''){
@@ -48,8 +55,15 @@ function App(){
    setRecord(d);show(0);go('detail',note)
  }
  function add(c:string){
+   if(!leave())return
+   newDraft(n=>n+1)
    returnTo(screen==='inventory'?'inventory':'home')
    create(newItem(c));go('add')
+ }
+ function build(){
+   if(!leave())return
+   newDraft(n=>n+1)
+   returnTo(screen==='home'?'home':'inventory');go('build')
  }
  function back(){go(source)}
  function fail(e:unknown){report((e as Error).message)}
@@ -98,67 +112,68 @@ function App(){
    finally{setBusy(false);panel.current?.close();confirmDelete(false)}
  }
  async function logout(){
-    try{await request('logout',{method:'POST'});window.location.replace('https://login.microsoftonline.com/common/oauth2/v2.0/logout')}catch(e){fail(e)}
+    try{await request('logout',{method:'POST'});draft.current.dirty=false;window.location.replace('https://login.microsoftonline.com/common/oauth2/v2.0/logout')}catch(e){fail(e)}
  }
  function query(value:string){
+   if(screen!=='inventory'&&!leave())return
    search(value)
    if(screen!=='inventory'){choose('');setScreen('inventory');notify('');toggle(false)}
  }
  const props={items,open:(d:Item)=>open(d),view,add}
  const linked=record&&(record.parentId||items.some(d=>d.parentId===record.id))
  const showSearch=mobile||!!term
- return <>
+ return <DraftContext.Provider value={draft}>
  <header className="mast">
   <div className="nav-inner">
-    <button className="wordmark" disabled={locked} onClick={home} aria-label="RetroCollection home">
+    <button className="wordmark" disabled={!connected||busy} onClick={home} aria-label="RetroCollection home">
       <span className="logomark" aria-hidden="true"><span>&gt;_</span></span><span>Retro<strong>Collection</strong></span>
     </button>
     {connected&&<>
       <nav aria-label="Main">
-        <button disabled={locked} aria-pressed={screen==='home'} onClick={home}><Layers/>Collections</button>
-        <button disabled={locked} aria-pressed={screen==='inventory'} onClick={()=>view('')}><Boxes/>Inventory</button>
+        <button disabled={busy} aria-pressed={screen==='home'} onClick={home}><Layers/>Collections</button>
+        <button disabled={busy} aria-pressed={screen==='inventory'} onClick={()=>view('')}><Boxes/>Inventory</button>
       </nav>
       <div className={'search-field'+(showSearch?' show-search':'')}>
-       <Search/><input ref={ref} type="search" aria-label="Search inventory" placeholder="Search inventory" disabled={locked}
+       <Search/><input ref={ref} type="search" aria-label="Search inventory" placeholder="Search inventory" disabled={busy}
          onFocus={()=>{toggle(false)}} value={term} onChange={e=>query(e.target.value)}
          onKeyDown={e=>{if(e.key==='Escape'){search('');find(false);e.currentTarget.blur()}if(e.key==='Enter'){query(term);e.currentTarget.blur()}}}/>
        {term&&<button aria-label="Clear search" onClick={()=>search('')}><X/></button>}
       </div>
-      <button className="icon small-search" aria-label="Show search" disabled={locked} onClick={()=>{find(!mobile);toggle(false);if(!mobile)requestAnimationFrame(()=>ref.current?.focus())}}><Search/></button>
-      <button className="primary new-item" aria-label="Add item" disabled={locked} onClick={()=>add(screen==='inventory'?group:'')}><Plus/><span>Add item</span></button>
+      <button className="icon small-search" aria-label="Show search" disabled={busy} onClick={()=>{find(!mobile);toggle(false);if(!mobile)requestAnimationFrame(()=>ref.current?.focus())}}><Search/></button>
+      <button className="primary new-item" aria-label="Add item" disabled={busy} onClick={()=>add(screen==='inventory'?group:'')}><Plus/><span>Add item</span></button>
       <div className="popup">
-        <button className="icon menu-switch" aria-label="Navigation menu" disabled={locked} aria-expanded={menu} onClick={()=>toggle(!menu)}><Menu/></button>
+        <button className="icon menu-switch" aria-label="Navigation menu" disabled={busy} aria-expanded={menu} onClick={()=>toggle(!menu)}><Menu/></button>
         {menu&&<div className="flyout">
          <button onClick={home}><Layers/>Collections</button>
          <button onClick={()=>view('')}><Boxes/>Inventory</button>
-         <button onClick={()=>{returnTo(screen==='home'?'home':'inventory');go('build')}}><Package/>Create system</button>
+         <button onClick={build}><Package/>Create system</button>
          <small>Collections</small>
          {filters.map(c=><button key={c} onClick={()=>view(c)}>{c}<ChevronRight/></button>)}
          <hr/><button onClick={()=>{toggle(false);void refresh()}}><RefreshCw/>Refresh catalog</button>
-         {!local&&<button onClick={()=>void logout()}><LogOut/>Sign out</button>}
+         {!local&&<button onClick={()=>{if(leave())void logout()}}><LogOut/>Sign out</button>}
         </div>}
       </div>
     </>}
   </div>
  </header>
  <main>
-  {error&&<p role="alert">{error} <button onClick={()=>{if(locked&&!busy&&!confirm('Discard changes and refresh?'))return;void refresh(true)}} disabled={busy}>Reload</button></p>}
+  {error&&<p role="alert">{error} <button onClick={()=>{if(!leave())return;void refresh(true)}} disabled={busy}>Reload</button></p>}
   {notice&&<p role="status" className="notice">{notice}</p>}
   {screen==='loading'&&!error&&<p>Connecting to your catalog…</p>}
   {screen==='home'&&<Collections {...props}/>}
   {screen==='inventory'&&<InventoryList {...props} term={term} group={group} clear={()=>search('')} view={g=>view(g,false)}
-    refresh={()=>void refresh()} build={()=>{returnTo('inventory');go('build')}}/>}
-  {screen==='build'&&<Build items={items} initial={group} done={d=>{commit(d,'System created');void refresh()}} cancel={back}/>}
+    refresh={()=>void refresh()} build={build}/>}
+  {screen==='build'&&<Build key={sequence} items={items} initial={group} done={d=>{commit(d,'System created');void refresh()}} cancel={()=>{if(leave())back()}}/>}
   {screen==='add'&&adding&&<>
     <div className="page-title"><h1>Add item</h1></div>
-    <EditItem item={adding} items={items} lock={setBusy} saved={d=>commit(d,'Item added')} cancel={()=>{create(undefined);back()}}/>
+    <EditItem key={sequence} item={adding} items={items} lock={setBusy} saved={d=>commit(d,'Item added')} cancel={()=>{if(leave()){create(undefined);back()}}}/>
   </>}
   {screen==='edit'&&record&&<>
     <div className="page-title"><h1>Edit item</h1><small>{record.id}</small></div>
-    <EditItem item={record} items={items} lock={setBusy} cancel={()=>go('detail')} saved={d=>commit(d,'Details saved')}/>
+    <EditItem item={record} items={items} lock={setBusy} cancel={()=>{if(leave())go('detail')}} saved={d=>commit(d,'Details saved')}/>
   </>}
   {screen==='photos'&&record&&<div className="box edit-shots">
-    <EditPhotos item={record} initial={index} busy={busy} save={savePhotos} cancel={()=>go('detail')}/>
+    <EditPhotos item={record} initial={index} busy={busy} save={savePhotos} cancel={()=>{if(leave())go('detail')}}/>
   </div>}
   {screen==='detail'&&record&&<>
     <div className="subnav"><button className="link" onClick={back}><ArrowLeft/>{backLabel}</button>
@@ -200,6 +215,6 @@ function App(){
       changed={d=>{update(d);if(d.id===record.id)setRecord(d);void refresh()}}/>
   </>}
  </main>
- </>
+ </DraftContext.Provider>
 }
 createRoot(document.getElementById('root')!).render(<App/>)

@@ -14,16 +14,24 @@ internal static class ResearchFlow
     // Use a separate HTTP pipeline. Even if a real key is present, the handler cannot reach a provider.
     internal static async Task Verify(string connection)
     {
+        await Exercise(connection,true);
+        await Exercise(connection,false);
+    }
+
+    private static async Task Exercise(string connection,bool simulate)
+    {
         var builder=WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         builder.Configuration["Research:Enabled"]="true";
+        builder.Configuration["Research:Provider"]=simulate?"Simulation":"OpenAI";
         builder.Configuration["Research:ApiKey"]="mock";
         builder.Configuration["Research:CallsPerDay"]="2";
         builder.Configuration["Research:AllowSearch"]="true";
         builder.Services.AddDbContext<Catalog>(o=>o.UseSqlServer(connection));
         var provider=new FakeProvider();
         builder.Services.AddHttpClient("research").ConfigurePrimaryHttpMessageHandler(()=>provider);
+        builder.Services.AddSingleton(new ResearchProvider(builder.Configuration,simulate));
         builder.Services.AddSingleton<Research>();
         await using var app=builder.Build();
         app.Services.GetRequiredService<Research>().Map(app);
@@ -41,6 +49,11 @@ internal static class ResearchFlow
         using var success=await api.PostAsJsonAsync(path+"check",first);
         success.EnsureSuccessStatusCode();
         var report=await success.Content.ReadFromJsonAsync<Report>();
+        if(simulate){
+            Assert.Equal("Example 486DX",Assert.Single(report!.Suggestions).Value);
+            Assert.Equal(0,provider.Calls);
+            return;
+        }
         Assert.Equal("486DX",Assert.Single(report!.Suggestions).Value);
         Assert.Equal(HttpStatusCode.Conflict,(await api.PostAsJsonAsync(path+"check",first)).StatusCode);
         using var failure=await api.PostAsJsonAsync(path+"check",await Quote());
@@ -51,7 +64,7 @@ internal static class ResearchFlow
         Assert.Equal(2,provider.Calls);
         using var scope=app.Services.CreateScope();
         var db=scope.ServiceProvider.GetRequiredService<Catalog>();
-        Assert.Equal(2,await db.ResearchRuns.CountAsync(r=>r.ItemId==null));
+        Assert.Equal(2,await db.ResearchRuns.CountAsync(r=>r.ItemId==null&&r.Mode!="Simulation"));
         Assert.DoesNotContain(await db.Drafts.ToListAsync(),d=>!d.InInventory);
     }
 

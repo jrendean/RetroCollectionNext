@@ -4,7 +4,7 @@ import {type Item,endpoint,nameOf,change} from './catalog'
 import {request} from './media'
 import {useRef} from 'react'
 
-type Feature={enabled:boolean;model:string;search:boolean;count:number;daily:number}
+type Feature={provider:string;enabled:boolean;model:string;search:boolean;count:number;daily:number}
 type Suggestion={field:string;value:string;evidence:string;confidence:string}
 type Report={suggestions:Suggestion[];sources:string[];inputTokens:number;outputTokens:number}
 type Estimate={ticket:string;estimate:number}
@@ -27,6 +27,8 @@ async function reduce(url:string){
 
 export function Review({item,fields,apply}:Props){
   const [config,configure]=useState<Feature>()
+  const recipient=config?.provider??"OpenAI"
+  const simulated=recipient==="Simulation"
   const [expanded,expand]=useState(false)
   const inflight=useRef(false)
   async function post<T>(path:string,body:unknown):Promise<T>{
@@ -69,9 +71,10 @@ export function Review({item,fields,apply}:Props){
     {!config?<p>Checking settings…</p>:!config.enabled?
       <p>AI is off. Saving is free of AI charges. No photos or details are sent to an AI provider.</p>:
       <>
+        {simulated&&<p>Local simulation. Suggestions are examples. No external calls or charges.</p>}
         <p>{config.model} · {config.count} of {config.daily} daily requests used. Only send public markings. Exclude private labels and serial numbers.</p>
         <fieldset disabled={busy}>
-          <legend>Choose what to share with OpenAI</legend>
+          <legend>Choose what to share with {recipient}</legend>
           {Object.entries(fields).filter(([,v])=>v.trim()).map(([k,v])=>
             <label className="tick" key={k}><input type="checkbox" checked={selected.includes(k)}
               onChange={()=>select(toggle(selected,k))}/>{fieldLabel(k)} · {v}</label>)}
@@ -80,11 +83,12 @@ export function Review({item,fields,apply}:Props){
               disabled={!photos.includes(p)&&photos.length>=2} onChange={()=>choose(toggle(photos,p))}/> Photo {i+1}</label>)}</div>
           <small>Up to two reduced JPEGs. Text visible in a photo is shared too.</small>
           {config.search&&<label className="tick"><input type="checkbox" checked={search}
-            onChange={()=>web(!search)}/>Allow one paid web search for specs, manuals and drivers</label>}
+            onChange={()=>web(!search)}/>{simulated?'Simulate web search':'Allow paid web search for specs, datasheets, manuals and drivers'}
+            {recipient==='Azure OpenAI'&&<small>Public search terms go to Microsoft Web IQ and may leave Azure’s data boundary.</small>}</label>}
         </fieldset>
-        {quote&&<p role="status">Estimated USD ${quote.estimate.toFixed(5)} for {photos.length} photos, {selected.length} fields and {search?'up to one web search':'no web search'}. The estimate allows for 1,500 output tokens. Actual usage varies. Approval expires after three minutes.</p>}
+        {quote&&<p role="status">{simulated?'Simulated':'Estimated'} USD ${quote.estimate.toFixed(5)} for {photos.length} photos, {selected.length} fields and {search?'a web search':'no web search'}. The estimate allows for 1,500 output tokens. {search?'Assumes one billable search. A tool call can generate multiple requests.':'Actual usage varies.'} Approval expires after three minutes.</p>}
         <button type="button" disabled={busy||(!photos.length&&!selected.length)||config.count>=config.daily} onClick={run}>
-          {busy?'Working…':quote?'Approve and send to OpenAI':'Estimate cost locally'}</button>
+          {busy?'Working…':quote?(simulated?'Run simulation':'Approve and send to '+recipient):'Estimate cost locally'}</button>
       </>}
     {error&&<p role="alert">{error}</p>}
     {results&&<>

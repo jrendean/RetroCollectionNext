@@ -1,3 +1,4 @@
+import {useDraft} from './navigation'
 import { useEffect, useState, useRef, type ChangeEvent, type FormEvent } from 'react'
 import { Monitor, Camera, Images, Check, Inbox, Trash2, ScanLine, ArrowLeft, Plus, MapPin, ChevronRight, RefreshCw, LockKeyhole, CircleCheck, Maximize2 } from 'lucide-react'
 import { request, validate, limit, type Shot } from './media'
@@ -69,11 +70,7 @@ export function EditPhotos({item,initial,busy,cancel,save}:{
   const photos=[...kept,...newShots.map(s=>s.preview)]
   const removed=item.photos.filter(url=>!kept.includes(url))
   const changed=!!(newShots.length||removed.length)
-  useEffect(()=>{
-    const warn=(e:BeforeUnloadEvent)=>{if(changed){e.preventDefault();e.returnValue=true}}
-    window.addEventListener('beforeunload',warn)
-    return ()=>window.removeEventListener('beforeunload',warn)
-  },[changed])
+  useDraft(changed,busy)
   useEffect(()=>{
     const urls=previews.current
     return ()=>urls.forEach(url=>URL.revokeObjectURL(url))

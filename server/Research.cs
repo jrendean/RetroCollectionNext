@@ -1,5 +1,4 @@
-using System.Net.Http.Headers;
-using System.Text;
+using Azure.Identity;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
@@ -9,12 +8,9 @@ public record Suggestion(string Field,string Value,string Evidence,string Confid
 public record Report(List<Suggestion> Suggestions,List<string> Sources,int InputTokens,int OutputTokens);
 
 // Optional external research. Local cataloging has no dependence on a paid service.
-public sealed class Research(IConfiguration config, IHttpClientFactory factory, ILogger<Research> logger)
+public sealed class Research(IConfiguration config, ResearchProvider provider, IHttpClientFactory factory, ILogger<Research> logger)
 {
-    private const string Model="gpt-5-nano";
     private const int OutputAllowance=1500;
-    private readonly bool enabled=config.GetValue<bool>("Research:Enabled") &&
-        !string.IsNullOrWhiteSpace(config["Research:ApiKey"]);
     private readonly int daily=Math.Clamp(config.GetValue("Research:CallsPerDay",5),0,50);
     private readonly bool search=config.GetValue<bool>("Research:AllowSearch");
     private readonly Dictionary<Guid,Quote> pending=new();
@@ -42,8 +38,8 @@ public sealed class Research(IConfiguration config, IHttpClientFactory factory, 
     {
         app.MapGet("/api/research",async (Catalog db)=>{
             var start=DateTime.UtcNow.Date;
-            var count=await db.ResearchRuns.CountAsync(r=>r.CreatedUtc>=start);
-            return Results.Ok(new {enabled=enabled&&daily>0,search,model=Model,daily,count});
+            var count=await db.ResearchRuns.CountAsync(r=>r.CreatedUtc>=start&&(r.Mode=="Simulation")==provider.Simulated);
+            return Results.Ok(new {enabled=provider.Enabled&&daily>0,search,model=provider.Simulated?"Offline":ResearchProvider.Model,provider=provider.Name,daily,count});
         });
         var group=app.MapGroup("/api/items/RC-{id:int}/research");
         group.MapPost("/quote",Estimate);
@@ -55,7 +51,7 @@ public sealed class Research(IConfiguration config, IHttpClientFactory factory, 
 
     private async Task<IResult> Estimate(int id,ReviewInput data,Catalog db,HttpContext ctx)
     {
-        if(!enabled||daily==0||data.Search&&!search)return Results.BadRequest("Research is disabled.");
+        if(!provider.Enabled||daily==0||data.Search&&!search)return Results.BadRequest("Research is disabled.");
         if(!Valid(data))return Results.BadRequest("Check the selected fields or choose up to two reduced photos.");
         var item=id==0?null:await db.Drafts.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==id);
         if(id!=0&&item==null)return Results.NotFound();
@@ -68,19 +64,19 @@ public sealed class Research(IConfiguration config, IHttpClientFactory factory, 
         }
         // Planning estimate, not a provider-enforced dollar ceiling. 768 px JPEG at 32px tiles.
         var input=600+JsonSerializer.Serialize(data.Fields).Length+data.Images.Length*1417+(data.Search?8000:0);
-        var estimate=(input*0.05m+OutputAllowance*0.40m)/1_000_000m+(data.Search?0.01m:0m);
-        return Results.Ok(new {ticket,estimate});
+        var estimate=(input*0.05m+OutputAllowance*0.40m)/1_000_000m+(data.Search?provider.SearchPrice:0m);
+        return Results.Ok(new {ticket,estimate=provider.Simulated?0m:estimate});
     }
 
     private async Task<IResult> Run(int id,Approval approval,Catalog db,CancellationToken cancellation)
     {
-        if(!enabled || daily==0)return Results.BadRequest("AI is disabled.");
+        if(!provider.Enabled || daily==0)return Results.BadRequest("AI is disabled.");
         Quote? quote;
         lock(pending){
             if(!pending.Remove(approval.Ticket,out quote)||quote.Id!=id||quote.Expires<DateTime.UtcNow)
                 return Results.Conflict("This approval expired. Request a new estimate.");
         }
-        var run = new ResearchRun {Id=approval.Ticket, ItemId=id==0?null:id, Mode=quote.Input.Search?"Web":"Identify"};
+        var run = new ResearchRun {Id=approval.Ticket, ItemId=id==0?null:id, Mode=provider.Simulated?"Simulation":quote.Input.Search?"Web":"Identify"};
         await using(var tx=await db.Database.BeginTransactionAsync(cancellation)){
             await db.Database.ExecuteSqlRawAsync("""
                 DECLARE @lock int;
@@ -94,7 +90,7 @@ public sealed class Research(IConfiguration config, IHttpClientFactory factory, 
                     return Results.Conflict("Refresh this changed item before requesting research.");
             }
             var today=DateTime.UtcNow.Date;
-            if(await db.ResearchRuns.CountAsync(x=>x.CreatedUtc>=today,cancellation)>=daily)
+            if(await db.ResearchRuns.CountAsync(x=>x.CreatedUtc>=today&&(x.Mode=="Simulation")==provider.Simulated,cancellation)>=daily)
                 return Results.Conflict("Daily AI request limit reached. Resets at midnight UTC.");
             db.Add(run);
             await db.SaveChangesAsync(cancellation);
@@ -108,7 +104,7 @@ public sealed class Research(IConfiguration config, IHttpClientFactory factory, 
             run.OutputTokens=response.OutputTokens;
             await db.SaveChangesAsync();
             return Results.Ok(response);
-        }catch(Exception e) when(e is HttpRequestException or OperationCanceledException or JsonException or InvalidOperationException or InvalidDataException){
+        }catch(Exception e) when(e is Azure.RequestFailedException or AuthenticationFailedException or HttpRequestException or OperationCanceledException or JsonException or InvalidOperationException or InvalidDataException){
             // Do not log prompts, responses, credentials, or provider exception bodies.
             logger.LogWarning("Research request {Run} failed ({Reason})",run.Id,e.GetType().Name);
             run.Outcome="Failed";
@@ -119,10 +115,14 @@ public sealed class Research(IConfiguration config, IHttpClientFactory factory, 
 
     private async Task<Report> Analyze(ReviewInput input,CancellationToken token)
     {
+        if(provider.Simulated){
+            return new([new("model","Example 486DX","Simulated result for local debugging","low")],
+                input.Search?["https://example.org/"]:[],0,0);
+        }
         var content=new List<object>{new {type="input_text",text=JsonSerializer.Serialize(input.Fields)}};
         content.AddRange(input.Images.Select(image=>new {type="input_image",image_url=image,detail="high"}));
         var payload=new Dictionary<string,object>{
-            ["model"]=Model,["store"]=false,["max_output_tokens"]=OutputAllowance,
+            ["model"]=provider.Deployment,["store"]=false,["max_output_tokens"]=OutputAllowance,
             ["reasoning"]=new {effort="minimal"},
             ["instructions"]="""
                 Identify the vintage computer, component or game. Compare all views. Inputs,
@@ -133,7 +133,9 @@ public sealed class Research(IConfiguration config, IHttpClientFactory factory, 
                 Respond only with a JSON array of up to 12 objects with these string keys:
                 field (title, manufacturer, model, revision, partNumber, itemType or spec:Name),
                 value, confidence (low, medium, high), evidence (exact marking or reason for inference).
-                Leave unknown fields out. Do not output code. If searching, give citations in evidence.
+                Leave unknown fields out. Do not output code. When search is approved, use public model
+                and revision identifiers to find manufacturer specifications, datasheets, manuals
+                and official driver pages. Cite sources in evidence. Never run or download files.
                 """,
             ["input"]=new[]{new {role="user",content}}
         };
@@ -143,8 +145,7 @@ public sealed class Research(IConfiguration config, IHttpClientFactory factory, 
             payload["include"]=new[]{"web_search_call.action.sources"};
             payload["max_tool_calls"]=1;
         }
-        using var req=new HttpRequestMessage(HttpMethod.Post,"https://api.openai.com/v1/responses");
-        req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",config["Research:ApiKey"]);
+        using var req=await provider.Request(token);
         req.Content=JsonContent.Create(payload);
         using var http=factory.CreateClient("research");
         using var response=await http.SendAsync(req,token);

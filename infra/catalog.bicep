@@ -76,10 +76,13 @@ var appSettings = [
   { name: 'Entra__Client', value: client }
   { name: 'AZURE_CLIENT_ID', value: identity.outputs.clientId }
   { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
+  { name: 'Research__Provider', value: 'AzureOpenAI' }
+  { name: 'Research__AzureResourceName', value: '' }
+  { name: 'Research__Deployment', value: 'gpt-5-nano' }
+  { name: 'Research__Enabled', value: 'false' }
+  { name: 'Research__CallsPerDay', value: '0' }
+  { name: 'Research__AllowSearch', value: 'false' }
     { name: 'PublicHost', value: empty(verifiedHost) ? host : verifiedHost }
-    { name: 'Research__Enabled', value: 'false' }
-    { name: 'Research__AllowSearch', value: 'false' }
-    { name: 'Research__CallsPerDay', value: '0' }
     { name: 'WEBSITE_RUN_FROM_PACKAGE', value: '1' }
     { name: 'ASPNETCORE_FORWARDEDHEADERS_ENABLED', value: 'false' }
     { name: 'WEBSITE_VNET_ROUTE_ALL', value: '0' }

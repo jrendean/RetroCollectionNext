@@ -42,9 +42,29 @@ The local catalog uses SQL volume retrocollectionnext-sql and Blob emulator volu
 
 ## Optional research
 
-Ordinary editing and saving never call a model. Research is disabled by default, including in Azure. The optional adapter uses the OpenAI Responses API and needs separate provider billing. The collection works without a subscription to this API.
+Ordinary editing and saving never call a model. Aspire supplies the same Research settings to the API locally and in the generated App Service Bicep. Defaults are AzureOpenAI, no account, gpt-5-nano deployment, disabled, zero calls per UTC day, search off. The deployment overlay verifies these defaults. It provisions no AI service or permissions.
 
-For a local trial, configure Research__Enabled=true, Research__CallsPerDay=2 and Research__ApiKey in the server environment using a private secret source. Research__AllowSearch enables the separate search checkbox. Keep credentials outside source control, browser settings, logs and command history. Restart Aspire to change settings. The cloud template resets these settings to disabled on each deployment.
+### Debug without a bill
+
+Stop the current local host. In a fresh PowerShell session, run the following from the repository root.
+
+```powershell
+$env:Research__Provider='Simulation'
+$env:Research__Enabled='true'
+$env:Research__CallsPerDay='5'
+$env:Research__AllowSearch='true'
+.\Start-Capture.ps1
+```
+
+In Add item or Edit details, open Research with AI. Choose public markings or a test photo, estimate and run the simulation. It uses the normal approval, version checks, SQL quota accounting and review screen, returns a fixed sample suggestion and an optional example link, and sends nothing externally. Applied examples become real local edits if saved. Simulation has a separate daily counter. Stop Aspire and close that shell to clear the overrides. Production refuses simulation. Verification uses isolated SQL and Blob emulators and mock providers.
+
+### Optional live debugging
+
+Use the same Azure OpenAI account and **GPT-5 nano Global Standard** deployment for both environments. There is no local Azure OpenAI or Microsoft Web IQ emulator. Live local calls send selected data to Azure and incur real charges. Use a loopback-only trial, sign in with `az login` on the API process PATH, and scope the Cognitive Services OpenAI User role on that account to the developer and App Service managed identity. Keep SQL and Blob local for debugging.
+
+Use `Research__Provider=AzureOpenAI`, `Research__AzureResourceName` (account name only), `Research__Deployment` (deployment name), `Research__Enabled=true` and a small positive `Research__CallsPerDay`. Leave `Research__AllowSearch=false` until separately approved. Set local values in the Aspire host environment and restart. For Azure, review the generated defaults and identity grants before an infrastructure rollout. A code release alone does not update App Service settings. Direct OpenAI via Aspire requires explicit `OpenAI` selection in Aspire and a server-only `Research__ApiKey` from a private secret source. Direct provider usage is billed separately.
+
+Web search is opt-in per approval. Public search terms can leave the Azure boundary. One tool call may produce several billable requests. The estimate assumes one Web IQ Web Search request at $7 per thousand or a direct OpenAI web search at $10 per thousand, plus estimated tokens. Recheck [Web IQ rates](https://learn.microsoft.com/en-us/web-iq/resources/pricing) and [model prices](https://azure.microsoft.com/en-us/pricing/details/azure-openai/) before enabling. Limits count approved attempts, including failures. The Azure budget alert is advisory.
 
 Select just the fields and up to two photos to send. The browser re-encodes images to JPEG at up to 768 pixels without original EXIF. Readable serials and labels are still visible. The server holds the selection in memory for three minutes while you review the estimate. A single-use approval, a version check and a database-backed UTC daily allowance precede each outbound call. Attempts consume quota even if the provider fails. Price estimates in server/Research.cs are approximate. Review the evidence and links, apply individual suggestions and save your edits. Review source pages before downloading drivers. The app never downloads or runs them.
 

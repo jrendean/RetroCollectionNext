@@ -71,9 +71,6 @@ var identityName = // IDENTITY NAME
 var appSettings = [
     // ASPIRE CONNECTIONS
     { name: 'PublicHost', value: empty(verifiedHost) ? host : verifiedHost }
-    { name: 'Research__Enabled', value: 'false' }
-    { name: 'Research__AllowSearch', value: 'false' }
-    { name: 'Research__CallsPerDay', value: '0' }
     { name: 'WEBSITE_RUN_FROM_PACKAGE', value: '1' }
     { name: 'ASPNETCORE_FORWARDEDHEADERS_ENABLED', value: 'false' }
     { name: 'WEBSITE_VNET_ROUTE_ALL', value: '0' }
