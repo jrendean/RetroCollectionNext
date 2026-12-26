@@ -1,0 +1,16 @@
+{
+  "profiles": {
+    "RetroCollection": {
+      "commandName": "Project",
+      "launchBrowser": false,
+      "applicationUrl": "http://localhost:15871",
+      "environmentVariables": {
+        "ASPIRE_CONTAINER_RUNTIME": "wslc",
+        "ASPIRE_ALLOW_UNSECURED_TRANSPORT": "true",
+        "ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL": "http://localhost:15872",
+        "ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL": "http://localhost:15873",
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}

@@ -1,0 +1,104 @@
+import {useEffect,useState} from 'react'
+import {Sparkles,ExternalLink,Check} from 'lucide-react'
+import {type Item,endpoint,nameOf,change} from './catalog'
+import {request} from './media'
+import {useRef} from 'react'
+
+type Feature={enabled:boolean;model:string;search:boolean;count:number;daily:number}
+type Suggestion={field:string;value:string;evidence:string;confidence:string}
+type Report={suggestions:Suggestion[];sources:string[];inputTokens:number;outputTokens:number}
+type Estimate={ticket:string;estimate:number}
+type Props={item:Item;fields:Record<string,string>;apply:(key:string,value:string)=>void}
+const toggle=(values:string[],key:string)=>values.includes(key)?values.filter(p=>p!==key):[...values,key]
+const fieldLabel=(s:string)=>s.replace(/^spec:/,'').replace(/([A-Z])/g,' $1')
+
+// Canvas draws pixels only. Never send an original's EXIF, location, or embedded thumbnails.
+async function reduce(url:string){
+  const img=new Image()
+  img.src=url
+  try {await img.decode()} catch {throw Error('This browser cannot read that image. Select a JPEG instead.')}
+  const canvas=document.createElement('canvas')
+  const scale=Math.min(1,768/Math.max(img.naturalWidth,img.naturalHeight))
+  canvas.width=Math.max(1,Math.round(img.naturalWidth*scale))
+  canvas.height=Math.max(1,Math.round(img.naturalHeight*scale))
+  canvas.getContext('2d')!.drawImage(img,0,0,canvas.width,canvas.height)
+  return canvas.toDataURL('image/jpeg',0.87)
+}
+
+export function Review({item,fields,apply}:Props){
+  const [config,configure]=useState<Feature>()
+  const [expanded,expand]=useState(false)
+  const inflight=useRef(false)
+  async function post<T>(path:string,body:unknown):Promise<T>{
+    if(item.id)return change<T>(item,'/research/'+path,body)
+    const response=await request('research/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    return response.json()
+  }
+  const [selected,select]=useState<string[]>([])
+  const [photos,choose]=useState<string[]>([])
+  const [search,web]=useState(false)
+  const [quote,estimate]=useState<Estimate>()
+  const [results,review]=useState<Report>()
+  const [busy,wait]=useState(false)
+  const [error,fail]=useState('')
+  const [applied,mark]=useState<string[]>([])
+  useEffect(()=>{request('research').then(r=>r.json()).then(configure).catch(e=>fail(e.message))},[])
+  const payload=JSON.stringify(Object.fromEntries(Object.entries(fields).filter(([k,v])=>v&&selected.includes(k))))
+  useEffect(()=>estimate(undefined),[payload,photos,search])
+  async function run(){
+    if(inflight.current)return
+    inflight.current=true
+    wait(true);fail('')
+    try{
+      if(!quote){
+        const images=await Promise.all(photos.map(reduce))
+        estimate(await post<Estimate>('quote',{fields:JSON.parse(payload),images,search}))
+      }else{
+        estimate(undefined)
+        const result=await post<Report>('check',{ticket:quote.ticket})
+        review(result);mark([])
+      }
+    }catch(e){fail(e instanceof Error?e.message:'Research failed.')}
+    finally{inflight.current=false;wait(false)}
+  }
+  return <section className="review">
+    <button type="button" className="ai-toggle" disabled={busy} aria-expanded={expanded} onClick={()=>expand(!expanded)}>
+      <Sparkles/> Research with AI <span>{!config?'…':!config.enabled?'Off':expanded?'Close':'Review inputs'}</span>
+    </button>
+    {expanded&&<>
+    {!config?<p>Checking settings…</p>:!config.enabled?
+      <p>AI is off. Saving is free of AI charges. No photos or details are sent to an AI provider.</p>:
+      <>
+        <p>{config.model} · {config.count} of {config.daily} daily requests used. Only send public markings. Exclude private labels and serial numbers.</p>
+        <fieldset disabled={busy}>
+          <legend>Choose what to share with OpenAI</legend>
+          {Object.entries(fields).filter(([,v])=>v.trim()).map(([k,v])=>
+            <label className="tick" key={k}><input type="checkbox" checked={selected.includes(k)}
+              onChange={()=>select(toggle(selected,k))}/>{fieldLabel(k)} · {v}</label>)}
+          <div className="checkphotos">{item.photos.map((p,i)=>
+            <label key={p}><img src={p} alt=""/><input type="checkbox" checked={photos.includes(p)}
+              disabled={!photos.includes(p)&&photos.length>=2} onChange={()=>choose(toggle(photos,p))}/> Photo {i+1}</label>)}</div>
+          <small>Up to two reduced JPEGs. Text visible in a photo is shared too.</small>
+          {config.search&&<label className="tick"><input type="checkbox" checked={search}
+            onChange={()=>web(!search)}/>Allow one paid web search for specs, manuals and drivers</label>}
+        </fieldset>
+        {quote&&<p role="status">Estimated USD ${quote.estimate.toFixed(5)} for {photos.length} photos, {selected.length} fields and {search?'up to one web search':'no web search'}. Actual charges depend on tokens. Approval expires after three minutes.</p>}
+        <button type="button" disabled={busy||(!photos.length&&!selected.length)||config.count>=config.daily} onClick={run}>
+          {busy?'Working…':quote?'Approve and send to OpenAI':'Estimate cost locally'}</button>
+      </>}
+    {error&&<p role="alert">{error}</p>}
+    {results&&<>
+      <h3>Review suggestions</h3><p>Verify the markings and sources. Apply individual changes, then save.</p>
+      {results.suggestions.map(s=><div className="proposal" key={s.field}>
+        <small>{fieldLabel(s.field)} · {s.confidence} confidence</small>
+        <p>{fields[s.field]||'Unknown'} → <b>{s.value}</b></p><small>{s.evidence}</small>
+        <button type="button" disabled={applied.includes(s.field)} onClick={()=>{apply(s.field,s.value);mark([...applied,s.field])}}>
+          <Check/>{applied.includes(s.field)?'Applied':'Use suggestion'}</button></div>)}
+      {!results.suggestions.length&&<p>No extra details suggested.</p>}
+      {results.sources.map(url=><div key={url}><a href={url} target="_blank" rel="noreferrer">{new URL(url).hostname} <ExternalLink/></a>
+        <button type="button" onClick={()=>apply('sources',url)}>Add reference</button></div>)}
+      <small>{results.inputTokens} input tokens · {results.outputTokens} output tokens</small>
+    </>}
+    </>}
+  </section>
+}

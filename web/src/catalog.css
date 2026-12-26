@@ -1,0 +1,87 @@
+.row,.tabs,.inline,.partrow,.crumbs,.tick,.checkphotos{display:flex;align-items:center;gap:10px}
+.row,.wrap,.tabs,.crumbs,.checkphotos{flex-wrap:wrap}
+.spacing{margin-top:16px}
+.bar{flex-wrap:wrap;padding-block:8px}
+nav{flex-wrap:wrap}
+.toolbar,.fields{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.toolbar{grid-template-columns:minmax(240px,2fr) repeat(3,minmax(135px,1fr));margin-top:20px}
+.toolbar select,.toolbar input,.toolbar .seek,.inline input{margin:0}
+.seek{position:relative}
+.seek input{padding-left:40px}
+.seek svg{position:absolute;left:13px;top:14px;color:var(--muted)}
+.results{margin-top:8px}
+.text{border:0;background:transparent;color:var(--blue);font-size:13px;padding-inline:5px}
+.list{margin-top:8px}
+.list button>span{flex:1;min-width:0}
+.list .missing{flex:0 0 68px}
+.list img{background:#f1f4f9}
+.eyeline{font-weight:650;color:var(--blue);margin:0 0 8px}
+dl,dd{margin:0}
+dl{margin:20px 0;overflow-wrap:anywhere}
+dl div{display:grid;grid-template-columns:42% 58%;border-top:1px solid var(--line);padding:9px 0}
+dt{color:var(--muted)}
+dd{font-weight:600}
+.box a{overflow-wrap:anywhere;color:var(--blue)}
+.heading h1{min-width:0}
+.box small{overflow-wrap:anywhere}
+.edit-form .actions{margin-bottom:0}
+.sticky{position:sticky;bottom:0;padding:10px 0 calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:white;z-index:1}
+.actions button:last-child.primary{flex:1.6}
+.edit-form fieldset{min-width:0}
+.review,details,.actionPanel{padding:15px;border-radius:12px;background:#f0f5ff;margin-top:18px}
+.review h2 svg{color:var(--blue);margin-right:6px}
+.review button{font-size:14px;margin-top:8px}
+.review fieldset{margin:12px 0}
+.review legend{font-weight:600;font-size:14px}
+.tick{margin:6px 0;min-height:42px;overflow-wrap:anywhere}
+.checkphotos img{display:block;width:85px;height:72px;object-fit:cover;border-radius:8px;margin-bottom:6px}
+.checkphotos label{font-size:13px;margin:6px 0}
+.review .proposal{padding:12px;background:white;margin-block:8px;border-radius:9px}
+.proposal small{display:block}
+.tick input,.partrow input,.checkphotos input{width:19px;height:19px;flex:none;accent-color:var(--blue)}
+.block{padding-top:16px;border-top:1px solid var(--line);margin-top:18px}
+summary{cursor:pointer;font-weight:600;color:var(--blue)}
+.inline{margin-top:6px}
+.inline input{flex:1}
+.inline button{flex:none}
+.nested{padding-left:22px;border-left:2px solid var(--line)}
+.assembly{margin-top:20px}
+.partrow{border-top:1px solid var(--line);padding:12px 0;cursor:pointer}
+.partrow small,.partrow strong,.assembly small{display:block}
+.partrow span{overflow-wrap:anywhere;min-width:0}
+.partrow .partlink{justify-content:start;text-align:left;padding-left:0;background:none;border:0}
+.partrow .removePart{margin-left:auto;flex:none;color:#a23a38}
+.tabs{border-bottom:1px solid var(--line);margin-bottom:15px;gap:0}
+.tabs button{border:0;border-radius:0;border-bottom:3px solid transparent}
+.tabs [aria-pressed=true]{border-color:var(--blue);color:var(--blue)}
+.crumbs{margin:0 0 10px}
+.actionPanel{background:#edf3ff}
+.actionPanel h3,.block h3{margin:0}
+.actionPanel .actions{flex-wrap:wrap}
+.actionPanel button{min-width:95px}
+dialog>img{max-width:90vw}
+main>[role=alert]{z-index:3}
+@media(max-width:930px){
+ .toolbar{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .seek{grid-column:1/-1}
+ .bar{justify-content:center}
+ .fields{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:760px){
+ .fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .toolbar{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .toolbar select:last-child{grid-column:1/-1}
+ .nested{padding-left:12px}
+ .partrow .removePart{font-size:13px;padding:8px}
+ .tabs button{flex:1;padding-inline:4px}
+ .assembly .row button{font-size:14px;padding-inline:8px}
+}
+@media(max-width:490px){
+ nav button{font-size:13px;padding-inline:6px}
+ .fields{gap:0;grid-template-columns:1fr}
+ .edit-form .actions button{font-size:14px}
+ .heading h1{font-size:23px}
+ .assembly .heading{flex-wrap:wrap}
+ .results .text{font-size:12px}
+}
+@media(max-width:359px){.actions button svg,nav button svg{display:none}}

@@ -1,0 +1,74 @@
+# RetroCollectionNext
+
+[Contributor rules](docs/CODEX_NOTES.md) · [Dependencies and assets](docs/THIRD_PARTY.md) · [CI and production](.github/workflows/catalog.yml)
+
+## Verification and delivery
+
+Use .NET 10, Node 24 and PowerShell. Restore with `dotnet restore RetroCollectionNext.slnx --locked-mode` and `npm --prefix web ci --ignore-scripts`. Run `dotnet test tests` for an offline API unit pass. For the full Windows test run, have Edge and the WSL container runtime available, move any previous work/coverage folder aside, run `npm --prefix web run coverage`, then launch Aspire in a separate terminal with `dotnet run --project apphost -- --Verify=true`. Verify that the **checks** resource exits successfully. Run `./tests/check-coverage.ps1` from the repository root. The Aspire test branch uses temporary SQL and blob resources and the isolated loopback port. Stop that AppHost when finished.
+
+Open a pull request against main. The Verify job installs locked dependencies, audits, builds the solution, runs xUnit, an isolated SQL Server and Azurite, and drives Chromium using synthetic data. Coverage must reach 80% independently for the API and client. See the Actions summary for counts. The CI production build uses the normal Vite entry point. The dedicated test site under work/ is instrumented separately.
+
+A successful main run produces a release ZIP. The production job checks the current main commit, signs in via GitHub OIDC and deploys that ZIP to the existing App Service. Inspect both public hosts and perform the private owner check after significant changes. For rollback, revert the change in a new pull request and rerun the workflow. Confirm schema compatibility first. The separately authorized infrastructure and schema scripts below are for provisioning, outside the routine release path.
+
+## Open the code
+
+Open **RetroCollectionNext.slnx** in Visual Studio with .NET 10 support. The solution contains the Aspire AppHost, ASP.NET Core API, tests, and solution folders for React and infrastructure. In VS Code open **RetroCollectionNext.code-workspace** or run `code .` here. Edit React in `web/src`. The build writes compiled assets to `server/wwwroot`.
+
+## Cataloging
+
+Choose **Add item** from a collection or the header. Choose a type to see the built-in fields and custom field names from items of that type. Use one record per physical part or a quantity for a loose lot. Use the phone camera or photo library within the form. **Cancel** discards the form. Saving adds the item directly to inventory. The upgrade makes older drafts available there with the same numbers and photo references.
+
+Search across collections or open an item from its collection. Edit the details or photos there. A record can have eight images, 20 MiB each and 100 MiB combined. Originals can contain EXIF location data. Browser HEIC preview support varies. Before deleting a system or installed item, detach the relevant parts.
+
+Use **Inventory → Create system** to select loose parts. To record a nested build, install RAM and the CPU on the motherboard, then install the board in the computer. Use **Remove** on a particular component to make it loose again, optionally entering a location. Removing the board keeps its remaining parts on it. **History** records moves and service notes. JSON exports include private details and photo references. They are not backups of the image files.
+
+## Windows and Wi-Fi
+
+Run from this directory with .NET 10, Node/npm, Aspire 17 and Windows WSLc. Start-Capture restores missing dependencies, builds React, and runs SQL Server, Azurite and the .NET API. The first start may pull emulator images.
+
+```powershell
+.\Start-Capture.ps1 -LanAddress 192.168.1.37
+```
+
+Use the PC's current private network IPv4 address. Omit the address for loopback. Find the HTTPS URL, eight-digit pairing code and certificate fingerprint in the local Aspire capture logs. Verify the self-signed certificate against that fingerprint on your own network. Restarting the API rotates the code and certificate. The certificate lasts seven days. Keep the dashboard and its logs private. For iOS, allow browser camera access and use Library for existing photographs.
+
+The local catalog uses SQL volume retrocollectionnext-sql and Blob emulator volume retrocollectionnext-azurite. Back up both together while stopped. Keep the original SQL project user secrets too. The versioned upgrade in server/Database preserves pilot IDs and adds inventory details, concurrency and component history. Startup imports missing referenced local originals without deleting the files. The cloud starts empty. There is no automatic synchronization.
+
+## Optional research
+
+Ordinary editing and saving never call a model. Research is disabled by default, including in Azure. The optional adapter uses the OpenAI Responses API and needs separate provider billing. The collection works without a subscription to this API.
+
+For a local trial, configure Research__Enabled=true, Research__CallsPerDay=2 and Research__ApiKey in the server environment using a private secret source. Research__AllowSearch enables the separate search checkbox. Keep credentials outside source control, browser settings, logs and command history. Restart Aspire to change settings. The cloud template resets these settings to disabled on each deployment.
+
+Select just the fields and up to two photos to send. The browser re-encodes images to JPEG at up to 768 pixels without original EXIF. Readable serials and labels are still visible. The server holds the selection in memory for three minutes while you review the estimate. A single-use approval, a version check and a database-backed UTC daily allowance precede each outbound call. Attempts consume quota even if the provider fails. Price estimates in server/Research.cs are approximate. Review the evidence and links, apply individual suggestions and save your edits. Review source pages before downloading drivers. The app never downloads or runs them.
+
+## Verify and package
+
+```powershell
+npm.cmd --prefix web run build
+dotnet test tests --artifacts-path work/unittest
+dotnet publish server -c Release -p:UseAppHost=false -o work/package-live
+```
+
+For browser acceptance use a second checkout or copy with its own ports and SQL and Azurite volumes. In that terminal set $env:Isolated='true' before running Start-Capture.ps1 without a LAN address. Check the isolated API listens on 127.0.0.1:7744. Set CATALOG_TEST_CODE to that instance's code and run node web/acceptance.cjs and node web/collections-check.cjs with Edge installed. The test creates disposable fixtures. Never point this script at your personal catalog. Responsive checks exercise file inputs using synthetic images and cannot validate the physical camera.
+
+## Azure release
+
+The signed-in Windows operator is the sole catalog owner and Azure SQL Entra administrator. Deployment needs resource creation, role-assignment and single-tenant app registration rights. The Azure CLI, Aspire CLI and Bicep must be available. The private local CLI can be added to the current process path if needed.
+
+```powershell
+if(Test-Path work/azure-cli/bin/az.cmd){$env:PATH="$PWD/work/azure-cli/bin;$env:PATH"}
+$subscription=az account show --query id -o tsv
+.\infra\Generate.ps1
+.\infra\Deploy.ps1 -Subscription $subscription
+```
+
+Generate.ps1 publishes the Aspire graph, validates its resource settings, applies infra/catalog.template and compiles the generated Bicep. Use -ReusePublish for an existing local publish. Review the preview and generated modules. Deploy only the compiled overlay. The raw Aspire environment includes a container registry path, broad SQL grants and other defaults that are intentionally excluded from this profile.
+
+The preview uses the signed-in user's object ID as a placeholder for the future client ID. The explicit -Apply switch creates billable resources and an Entra registration. Supply -AdminIPv4 with a single trusted workstation egress IPv4 for database setup. The script removes its temporary SQL firewall rule in a finally block. If interrupted, verify that there is no catalog-init rule left. Reuse the printed -Registration application ID for subsequent deployments. Verify owner sign-in, a rejected account, photo upload and recovery before relying on the cloud copy. A failed deployment can leave billable resources. Redeploy a known good release for code rollback. Restore SQL and Blob from matching recovery points if data recovery is needed.
+
+The Linux B1 plan runs one .NET 10 instance serving React and the API. Azure SQL General Purpose serverless has the free monthly allowance enabled, with 32 GiB for metadata, local backup redundancy and AutoPause when the free allowance is depleted. There is no paid SQL fallback. The first connection after an idle pause may take a minute. If the allowance is exhausted the database pauses until the next month. Check the free-limit settings before any tier change. Private Standard LRS blobs store the originals. Network service endpoints limit data access to the integration subnet. HTTPS and Entra protect the public sign-in surface. The assigned identity authenticates to storage and SQL and is the app registration's federated credential. No application password, SQL password or storage shared key is required.
+
+At the reviewed West US 3 rates, Linux B1 costs USD 0.017 per hour and Standard LRS hot blob capacity starts at USD 0.0184 per GiB per month. Allow about USD 13 per month for light personal use with AI off, plus transaction and bandwidth charges. Review [regional prices](https://prices.azure.com/api/retail/prices) before applying. Monitor the existing subscription's total spend as well as this group. The [Cost Management budget](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets) named RetroCollection-30 is scoped to the group. infra/Budget.ps1 accepts -Subscription and -Email, sets USD 30 monthly and checks the actual-spend threshold of 100%. The address stays out of source control. Alerts can be delayed and do not stop charges.
+
+The original interactive design is in [design/index.html](design/index.html).

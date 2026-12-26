@@ -1,0 +1,96 @@
+import {request} from './media'
+
+export type Profile={
+  title:string; manufacturer:string; model:string; partNumber:string; revision:string; serial:string
+  condition:string; description:string; sources:string; quantity:number; specs:Record<string,string>
+}
+export type Item={
+  id:string; collection:string; createdUtc:string; photos:string[]; photoVersion:string; inInventory:boolean
+  itemType:string; location:string; notes:string; details:Profile; version:string; parentId:string|null;slot:string|null
+}
+export const conditions=['Untested','Working','Partially working','Faulty','For parts']
+export const attributes:Record<string,string[]>={
+  Computer:['Platform','Chassis','Power supply','Firmware','Operating system'],
+  Motherboard:['Form factor','Chipset','CPU socket','Memory banks','Expansion slots','Power connectors','Battery','BIOS'],
+  CPU:['Architecture','Socket','Clock (MHz)','Front-side bus (MHz)','L2 cache (KB)','Voltage (V)','Stepping','sSpec'],
+  Memory:['Module type','Capacity (MB)','Pins','Technology','Speed','Parity','ECC'],
+  'Video card':['Bus','Chipset','Installed memory (MB)','Memory type','Data width (bits)','Outputs','BIOS'],
+  'Sound card':['Bus','Chipset','FM synthesis','Ports','MIDI','Jumpers'],
+  'Network card':['Bus','Controller','Connector','Speed (Mbps)','Boot ROM'],
+  Drive:['Interface','Media','Capacity','Form factor','Speed','Firmware','Bezel color'],
+  Controller:['Bus','Chipset','Ports','Supported drives'],
+  'Power supply':['Form factor','Power (W)','Connectors','Input voltage'],
+  Peripheral:['Interface','Connector','Power'],
+  Console:['Region','Video output','Storage','Power supply'],
+  Game:['Platform','Region','Media','Language','Completeness'],
+  IC:['Function','Package','Pins','Voltage','Date code'],
+  Resistor:['Resistance','Tolerance','Power','Package'],
+  Capacitor:['Capacitance','Voltage','Type','Polarity','Package']
+}
+Object.assign(attributes,{
+ Computer:[...attributes.Computer,'CPU','RAM','Graphics','Storage','Expansion cards','Ports'],
+ 'Floppy drive':['Interface','Disk size','Density','Capacity','Jumpers','Bezel color'],
+ 'Hard drive':['Interface','Capacity','Form factor','RPM','Cylinders','Heads','Sectors','Firmware'],
+ 'Optical drive':['Interface','Media','Read speed','Write speed','Firmware','Region'],
+ Monitor:['Display type','Screen size','Resolution','Refresh rate','Connectors'],
+ Keyboard:['Layout','Interface','Switches','Key count','Language'],
+ Mouse:['Interface','Sensor','Buttons','Resolution'],
+ 'Game console':['Region','Video output','Storage','Power supply','Controllers'],
+ 'Game cartridge':['Platform','Publisher','Region','Release year','Language','Completeness','Save type'],
+ 'Game disc':['Platform','Publisher','Region','Release year','Language','Completeness'],
+ Transistor:['Polarity','Package','Pinout','Voltage','Current','Power'],
+ Diode:['Type','Voltage','Current','Package','Polarity'],
+ Connector:['Family','Positions','Pitch','Mount','Gender'],
+ 'Printed circuit board':['Board number','Function','Connectors','Chipset','Power'],
+ Software:['Platform','Publisher','Version','Media','Release year','Language']
+})
+export const itemTypes=[...Object.keys(attributes),'Other']
+export const nameOf=(d:Item)=>d.details.title||[d.details.manufacturer,d.details.model].filter(Boolean).join(' ')||d.itemType||'Unidentified item'
+export const endpoint=(d:Item)=>'items/'+d.id
+
+export async function change<T>(d:Item,path:string,body:unknown,method='POST'):Promise<T>{
+  const response=await request(endpoint(d)+path,{method,headers:{'Content-Type':'application/json','If-Match':'"'+d.version+'"'},body:JSON.stringify(body)})
+  return response.status===204?undefined as T:response.json()
+}
+
+export function ancestors(item:Item,items:Item[]){
+  const parents:Item[]=[]
+  let parent=item.parentId
+  const seen=new Set([item.id])
+  while(parent&&!seen.has(parent)){
+    const row=items.find(d=>d.id===parent)
+    if(!row)break
+    seen.add(row.id)
+    parents.push(row)
+    parent=row.parentId
+  }
+  return parents
+}
+export function whereabouts(d:Item,items:Item[]){
+  const chain=ancestors(d,items)
+  const group=chain.map(p=>nameOf(p)+' · '+p.id).reverse()
+  return [(chain.at(-1)??d).location,...group,d.slot].filter(Boolean).join(' / ')
+}
+
+export function filterCatalog(items:Item[],term:string,group:string,type:string,state:string){
+  const words=term.toLowerCase().trim().split(/\s+/)
+  return items.filter(d=>{
+    if(group&&d.collection!==group||type&&d.itemType!==type)return false
+    if(state==='Loose'&&d.parentId||state==='Installed'&&!d.parentId||
+       state==='Assemblies'&&!items.some(i=>i.parentId===d.id))return false
+    if(conditions.includes(state)&&d.details.condition!==state)return false
+    if(!term.trim())return true
+    const text=[d.id,d.collection,d.itemType,d.notes,whereabouts(d,items),
+        ...Object.values(d.details).filter(x=>typeof x==='string'),...Object.entries(d.details.specs).flat()].join(' ').toLowerCase()
+    return words.every(w=>text.includes(w))
+  })
+}
+
+export function download(items:Item[]){
+  const data=JSON.stringify({format:'RetroCollection 1',exported:new Date(),items},null,2)
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([data],{type:'application/json'}))
+  link.download='retrocollection-items.json'
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}

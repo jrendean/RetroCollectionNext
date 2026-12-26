@@ -1,0 +1,14 @@
+{
+  "folders": [{ "path": "." }],
+  "settings": {
+    "dotnet.defaultSolution": "RetroCollectionNext.slnx",
+    "files.exclude": {
+      "work": true,
+      "**/bin": true,
+      "**/obj": true,
+      "server/wwwroot": true,
+      "web/node_modules": true
+    },
+    "files.watcherExclude": { "**/work/**": true }
+  }
+}

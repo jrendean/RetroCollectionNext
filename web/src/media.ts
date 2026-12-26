@@ -1,0 +1,21 @@
+export type Shot = { file: File; preview: string }
+export const limit = 8
+
+export function validate(files: File[], savedCount=0) {
+  if (savedCount+files.length > limit) return 'Use up to eight photos per item.'
+  if (files.some(f => !f.size || f.size > 20*1024*1024)) return 'Use photos up to 20 MB each.'
+  if (files.reduce((sum, f) => sum+f.size, 0) > 100*1024*1024) return 'Keep the photos under 100 MB.'
+  if (files.some(f => !/^image\/(jpeg|png|heic|heif|webp|avif)$/i.test(f.type) &&
+    !/\.(jpe?g|png|heic|heif|webp|avif)$/i.test(f.name))) return 'Choose JPEG, HEIC, PNG, WebP or AVIF photos.'
+}
+
+export async function request(path: string, options: RequestInit = {}) {
+  const response = await fetch('/api/'+path, {
+    ...options, headers:{'X-Retro':'capture', ...options.headers}
+  })
+  if (response.status === 401) throw new Error('Enter the pairing code from the PC.')
+  if (response.status === 429) throw new Error('Too many attempts. Try again in a minute.')
+  if (response.status === 413) throw new Error('Choose fewer photos and try again.')
+  if (!response.ok) throw new Error([400,409].includes(response.status) ? await response.text() : 'The PC could not complete that request. Try again.')
+  return response
+}

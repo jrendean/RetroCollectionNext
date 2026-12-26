@@ -1,0 +1,56 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+
+public sealed record Details
+{
+    public string Title {get;init;} = "";
+    public string Manufacturer {get;init;} = "";
+    public string Model {get;init;} = "";
+    public string Revision {get;init;} = "";
+    public string PartNumber {get;init;} = "";
+    public string Serial {get;init;} = "";
+    public string Condition {get;init;} = "Untested";
+    public string Description {get;init;} = "";
+    public string Sources {get;init;} = "";
+    public int Quantity {get;init;} = 1;
+    public Dictionary<string,string> Specs {get;init;} = new();
+
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    public static Details Parse(string json) => JsonSerializer.Deserialize<Details>(json,Json)!;
+    public string Encode() => JsonSerializer.Serialize(this,Json);
+
+    public bool Valid() =>
+        Title is {Length:<=150} && Manufacturer is {Length:<=90} && Model is {Length:<=120}
+        && Revision is {Length:<=64} && PartNumber is {Length:<=120} && Serial is {Length:<=128}
+        && Condition is "Untested" or "Working" or "Partially working" or "Faulty" or "For parts"
+        && Description is {Length:<=3000} && Quantity is >=1 and <=1000000
+        && Sources is {Length:<=4000} && Sources.Split('\n',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).All(SafeUrl)
+        && Specs is {Count:<=40} && Specs.All(p=>ValidSpecKey(p.Key)&&p.Value is {Length:<=300});
+
+    public static bool ValidSpecKey(string key) => key.Trim().Length is >0 and <=60 &&
+        !key.Any(char.IsControl) && key is not ("__proto__" or "prototype" or "constructor");
+
+    // References are hyperlinks for a person. The API never fetches user-submitted URLs.
+    public static bool SafeUrl(string url) => Uri.TryCreate(url,UriKind.Absolute,out var uri) &&
+        uri.Scheme=="https" && uri.UserInfo.Length==0 && uri.HostNameType==UriHostNameType.Dns &&
+        uri.Host.Contains('.') && !uri.IsLoopback && !url.Contains('\\') && !url.Any(char.IsControl);
+}
+
+public sealed class Movement
+{
+    public int Id {get;set;}
+    public int ItemId {get;set;}
+    public DateTime CreatedUtc {get;set;}=DateTime.UtcNow;
+    public required string Description {get;set;}
+}
+
+public sealed class ResearchRun
+{
+    public Guid Id {get;set;}
+    public int? ItemId {get;set;}
+    public DateTime CreatedUtc {get;set;}=DateTime.UtcNow;
+    public required string Mode {get;set;}
+    public string Outcome {get;set;}="Reserved";
+    public int InputTokens {get;set;}
+    public int OutputTokens {get;set;}
+}
