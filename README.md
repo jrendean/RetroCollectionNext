@@ -64,12 +64,12 @@ In Add item or Edit details, open Research with AI. Choose public markings or a 
 
 ### Live debugging with Aspire
 
-Use the loopback trial. Sign in with `az login` as the owner and select the catalog subscription. A local app reads the optional ignored `work/research.local.json` when launched from Aspire or Visual Studio. This workstation already has that file. To set up another workstation, run the following in PowerShell with the Azure CLI available. Only the allowlisted resource names and switches are written.
+Use the loopback trial. Sign in with `az login` as the owner and select the catalog subscription. A local app reads the optional ignored `work/research.local.json` when launched from Aspire or Visual Studio. To set up another workstation, run the following in PowerShell with the Azure CLI available. Only the allowlisted resource names and switches are written.
 
 ```powershell
 $site = az webapp list -g RetroCollection --query '[0].name' -o tsv
 if ($LASTEXITCODE -or !$site) { throw 'Select the catalog subscription.' }
-$rows = az webapp config appsettings list -g RetroCollection -n $site --query "[?starts_with(name, 'Research__')].[name,value]" -o json | ConvertFrom-Json
+$rows = az webapp config appsettings list -g RetroCollection -n $site --query "[?name=='Research__Provider' || name=='Research__AzureResourceName' || name=='Research__Deployment' || name=='Research__Enabled' || name=='Research__CallsPerDay' || name=='Research__AllowSearch' || name=='Research__QuotaAccount'].[name,value]" -o json | ConvertFrom-Json
 if ($LASTEXITCODE) { throw 'Cannot read research configuration.' }
 $settings = @{}
 foreach ($pair in $rows) {
