@@ -16,6 +16,7 @@ public sealed class ResearchProviderTests
         config["Research:Enabled"]="true";
         Assert.False(new ResearchProvider(config,true).Enabled);
         config["Research:QuotaAccount"]="quotatest";
+        Assert.False(new ResearchProvider(config,true,new FakeCredential()).Enabled);
         var azure=new ResearchProvider(config,false,new FakeCredential());
         Assert.True(azure.Enabled);
         using var request=await azure.Request(default);
@@ -24,6 +25,8 @@ public sealed class ResearchProviderTests
         Assert.Equal("catalog-nano",azure.Deployment);
         Assert.Equal(0.007m,azure.SearchPrice);
         config["Research:AzureResourceName"]="other.example/redirect";
+        Assert.False(new ResearchProvider(config,false).Enabled);
+        config["Research:Provider"]="OpenAI";
         Assert.False(new ResearchProvider(config,true).Enabled);
         config["Research:Provider"]="Simulation";
         Assert.False(new ResearchProvider(config,false).Enabled);

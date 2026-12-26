@@ -1,6 +1,7 @@
 // Keep the shared five-slot counter separate from private inventory storage.
 // Only empty slot markers exist here. No prompts, item IDs, responses or photos.
 param counterName string
+param subnet string
 param appPrincipalId string
 param developerId string
 
@@ -17,6 +18,13 @@ resource meter 'Microsoft.Storage/storageAccounts@2025-01-01' = {
     allowBlobPublicAccess: false
     allowCrossTenantReplication: false
     accessTier: 'Hot'
+    networkAcls: {
+      defaultAction: 'Deny'
+      bypass: 'None'
+      virtualNetworkRules: [
+        { id: subnet, action: 'Allow' }
+      ]
+    }
   }
 }
 resource service 'Microsoft.Storage/storageAccounts/blobServices@2025-01-01' = {

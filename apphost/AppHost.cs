@@ -40,16 +40,12 @@ if(verify){
 }
 var app=builder.AddDotnetProject("capture","../server/RetroCollection.Api.csproj")
     .WithReference(catalog).WithReference(photos).WaitFor(photos).WaitFor(catalog);
-// Keep real research off for LAN trials and tests. Azure resolves resource names from Bicep.
+// Simulation is opt-in on loopback. Never propagate live identities or cloud accounts to a trial.
 var loopback=(builder.Configuration["LanAddress"]??"127.0.0.1")=="127.0.0.1";
-var debug=local&&!isolated&&loopback;
-var cli=Path.GetFullPath(Path.Combine(builder.AppHostDirectory,"../work/azure-cli/bin"));
-if(debug&&File.Exists(Path.Combine(cli,"az.cmd")))
-    app.WithEnvironment("PATH",cli+Path.PathSeparator+Environment.GetEnvironmentVariable("PATH"));
-if(debug)builder.Configuration.AddJsonFile(Path.GetFullPath(Path.Combine(builder.AppHostDirectory,"../work/research.local.json")),optional:true,reloadOnChange:false);
+var simulate=local&&!isolated&&loopback&&builder.Configuration["Research:Provider"]=="Simulation";
 void ResearchSetting(string name,string fallback)
 {
-    var value=debug?Environment.GetEnvironmentVariable("Research__"+name)??builder.Configuration["Research:"+name]:null;
+    var value=simulate?builder.Configuration["Research:"+name]:null;
     app.WithEnvironment("Research__"+name,value??fallback);
 }
 ResearchSetting("Provider","AzureOpenAI");

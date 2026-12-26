@@ -72,6 +72,7 @@ module counter 'modules/research-quota.bicep' = {
   name: 'catalog-research-meter'
   params: {
     counterName: 'quota${suffix}'
+    subnet: subnet
     appPrincipalId: identity.outputs.principalId
     developerId: owner
   }
