@@ -1,3 +1,4 @@
+import {useDraft} from './navigation'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {Check,BookOpen,Plus,Trash2,Search} from 'lucide-react'
 import {attributes,conditions,change,isComponent,nameOf,type Item,type Profile} from './catalog'
@@ -29,19 +30,15 @@ export function EditItem({item,items,cancel,saved,lock}:Props){
  const requestId=useRef(crypto.randomUUID())
  const submitting=useRef(false)
  const photos=creating?newShots.map(s=>s.preview):item.photos
- const dirty=form!==item||newShots.length>0
- useEffect(()=>{
-   const warn=(e:BeforeUnloadEvent)=>{if(dirty){e.preventDefault();e.returnValue=true}}
-   window.addEventListener('beforeunload',warn)
-   return ()=>window.removeEventListener('beforeunload',warn)
- },[dirty])
+ // Compare saved values rather than object identity: reverting an edit restores a clean form.
+ const dirty=newShots.length>0||!!key.trim()||
+   (form!==item&&JSON.stringify(form)!==JSON.stringify(item))
+ useDraft(dirty,busy)
  useEffect(()=>{
    const urls=previews.current
    return ()=>urls.forEach(u=>URL.revokeObjectURL(u))
  },[])
- function discard(){
-   if(!dirty||window.confirm('Discard these unsaved changes?'))cancel()
- }
+
  function add(files:File[]){
     const message=validate([...newShots.map(s=>s.file),...files])
     if(message){fail(message);return}
@@ -157,16 +154,16 @@ export function EditItem({item,items,cancel,saved,lock}:Props){
  return <form className="edit-form" onSubmit={submit}>
    <fieldset disabled={busy} className="editor">
     <div className="sheet identity">
-      <h2>Item type &amp; collection</h2>
+      <h2>Collection &amp; item type</h2>
       <div className="fields">
+       <Choice label="Collection" maxLength={60} value={form.collection} required
+         values={validGroups} empty="Choose collection" change={switchGroup}
+         allowNew={fitsCollection(form.itemType,'Custom collection')}/>
        <label>Item type<select value={other?'Other':form.itemType} onChange={e=>chooseType(e.target.value)}>
          <option value="">Select item type</option>
          {itemTypes.map(t=><option key={t}>{t}</option>)}
          <option value="Other">+ Add item type…</option>
        </select></label>
-       <Choice label="Collection" maxLength={60} value={form.collection} required
-         values={validGroups} empty="Choose collection" change={switchGroup}
-         allowNew={fitsCollection(form.itemType,'Custom collection')}/>
       </div>
       {other&&<label>Custom item type<input required maxLength={80} autoFocus placeholder="e.g. Oscilloscope" value={form.itemType==='Other'?'':form.itemType}
         onBlur={()=>chooseType(form.itemType.trim())}
@@ -218,7 +215,7 @@ export function EditItem({item,items,cancel,saved,lock}:Props){
     <label>Private notes<textarea rows={3} maxLength={1200} value={form.notes} onChange={e=>edit({...form,notes:e.target.value})}/></label>
    </div></fieldset>
    {error&&<p role="alert">{error}</p>}
-   <div className="actions sticky"><button type="button" disabled={busy} onClick={discard}>Cancel</button>
+   <div className="actions sticky"><button type="button" disabled={busy} onClick={cancel}>Cancel</button>
      <button className="primary" disabled={busy}><Check/>{busy?'Saving…':creating?'Add to inventory':'Save details'}</button></div>
  </form>
 }

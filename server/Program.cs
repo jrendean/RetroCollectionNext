@@ -34,6 +34,7 @@ public partial class Program
         }
         builder.Services.AddDbContext<Catalog>(options=>options.UseSqlServer(sql.ConnectionString));
         builder.Services.AddSingleton(storage);
+        builder.Services.AddSingleton(new ResearchProvider(builder.Configuration,local));
         builder.Services.AddSingleton<Research>();
         builder.Services.AddHttpClient("research",c=>{
             c.Timeout=TimeSpan.FromSeconds(60); c.MaxResponseContentBufferSize=512*1024;

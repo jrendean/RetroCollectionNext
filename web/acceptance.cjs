@@ -174,7 +174,7 @@ async function check(){
        let approvals=0
        const estimates=[]
        await page.route('**/api/research',route=>route.fulfill({json:{
-         enabled:true,model:'test',count:0,daily:1,search:true
+         enabled:true,provider:'Azure OpenAI',model:'test',count:0,daily:1,search:true
        }}))
        await page.route('**/research/quote',route=>{
          estimates.push(route.request().postDataJSON())
@@ -198,7 +198,7 @@ async function check(){
        assert.equal(estimates[0].search,false)
        assert.equal(estimates[0].images.length,1)
        assert.match(estimates[0].images[0],/^data:image\/jpeg;base64,/)
-       await click('Approve and send to OpenAI')
+       await click('Approve and send to Azure OpenAI')
        await page.getByText('Review suggestions').waitFor()
        assert.equal(approvals,1)
        const model=page.getByLabel('Model',{exact:true})

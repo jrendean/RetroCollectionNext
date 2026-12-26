@@ -1,3 +1,4 @@
+import {useDraft} from './navigation'
 import {useState,useEffect} from 'react'
 import {Plus,Minus,History,ArrowLeft,Download,Search,ChevronRight,Boxes} from 'lucide-react'
 import {type Item,ancestors,whereabouts,nameOf,endpoint,change,conditions,download,filterCatalog} from './catalog'
@@ -14,12 +15,14 @@ import {groupsOf,collectionsFor,fitsCollection} from './groups'
 
 export function Build({items,cancel,done,initial}:{initial?:string;items:Item[];cancel:()=>void;done:(d:Item)=>void}){
  const [title,setTitle]=useState('')
- const [collection,group]=useState(initial&&fitsCollection('Computer',initial)?initial:'PC')
+ const initialCollection=initial&&fitsCollection('Computer',initial)?initial:'PC'
+ const [collection,group]=useState(initialCollection)
  const [location,place]=useState('')
  const [q,search]=useState('')
  const [selected,pick]=useState<Item[]>([])
  const [msg,fail]=useState('')
  const [busy,wait]=useState(false)
+ useDraft(!!(title||location||collection!==initialCollection||selected.length),busy)
  const [key]=useState(()=>crypto.randomUUID())
  const available=items.filter(d=>!d.parentId&&d.details.quantity===1)
  const matches=filterCatalog(available,q,'','','')

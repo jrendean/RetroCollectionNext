@@ -39,6 +39,18 @@ if(verify){
 }
 var app=builder.AddDotnetProject("capture","../server/RetroCollection.Api.csproj")
     .WithReference(catalog).WithReference(photos).WaitFor(photos).WaitFor(catalog);
+// Publish safe defaults. Only a local, non-isolated trial can take debug overrides.
+void ResearchSetting(string name,string fallback)
+{
+    var value=local&&!isolated?builder.Configuration["Research:"+name]:null;
+    app.WithEnvironment("Research__"+name,value??fallback);
+}
+ResearchSetting("Provider","AzureOpenAI");
+ResearchSetting("AzureResourceName","");
+ResearchSetting("Deployment","gpt-5-nano");
+ResearchSetting("Enabled","false");
+ResearchSetting("CallsPerDay","0");
+ResearchSetting("AllowSearch","false");
 if(local){
     app.WithEnvironment("TrialPort",isolated?"7744":"7443")
        .WithEnvironment("LocalTrial","true")
