@@ -34,6 +34,10 @@ internal static class ExportFlow
             CreatedBy="Initial owner",ModifiedBy="Restorer",ModifiedUtc=DateTime.UtcNow,
             Photos="front.png",InInventory=true
         };
+        var model=new SharedModel{ItemType=parent.ItemType,Definition=new Details{Model="Vintage"}.Encode()};
+        parent.Details=model.Definition;
+        parent.ModelId=model.Id;
+        db.SharedModels.Add(model);
         db.Drafts.Add(parent);
         await db.SaveChangesAsync();
         var incomplete=await CatalogExport.Download(context,db,store,true);
@@ -46,6 +50,12 @@ internal static class ExportFlow
             Notes="",Photos="",ParentId=parent.Id,Slot="CPU 1",Details="""{"title":"Chip"}""",InInventory=true
         };
         db.Drafts.Add(child);
+        var archived=new Draft {
+            RequestId=Guid.NewGuid(),InInventory=true,Collection=parent.Collection,ItemType=parent.ItemType,
+            Location="Previous shelf",Notes="Returned original",Photos="",Details=parent.Details,
+            ModelId=model.Id,Ownership="Sold",StatusDate=new DateOnly(2024,6,12),TrashedUtc=DateTime.UtcNow
+        };
+        db.Add(archived);
         await db.SaveChangesAsync();
         var move=new Movement {ItemId=child.Id,Actor="Inventory owner",Description="Installed on board"};
         var run=new ResearchRun {Id=Guid.NewGuid(),ItemId=child.Id,Mode="Simulation",Outcome="Completed",AppliedUtc=DateTime.UtcNow,InputTokens=12,OutputTokens=4};
@@ -65,10 +75,10 @@ internal static class ExportFlow
         }
         using var catalog=JsonDocument.Parse(await Read("catalog.json"));
         using var manifest=JsonDocument.Parse(await Read("photos.json"));
-        Assert.Equal(await db.Drafts.CountAsync(),catalog.RootElement.GetProperty("Drafts").GetArrayLength());
+        Assert.Equal(await db.Drafts.IgnoreQueryFilters().CountAsync(),catalog.RootElement.GetProperty("Drafts").GetArrayLength());
         Assert.Equal(await db.Movements.CountAsync(),catalog.RootElement.GetProperty("Movements").GetArrayLength());
         Assert.Equal(await db.ResearchRuns.CountAsync(),catalog.RootElement.GetProperty("ResearchRuns").GetArrayLength());
-        Assert.Equal(3,catalog.RootElement.GetProperty("CatalogVersions").GetArrayLength());
+        Assert.Equal(1,catalog.RootElement.GetProperty("CatalogVersions").GetArrayLength());
         Assert.Equal(archive.Entries.Count-4,manifest.RootElement.GetArrayLength());
         Assert.Contains("restore.sql",await Read("README.txt"));
         foreach(var file in new[]{"front.png","nested/back.png"}){
@@ -95,6 +105,13 @@ internal static class ExportFlow
         var board=await restored.Drafts.SingleAsync(d=>d.Id==parent.Id);
         Assert.Equal(parent.Notes,board.Notes);
         Assert.Equal(parent.RequestId,board.RequestId);
+        Assert.Equal(model.Id,board.ModelId);
+        var recovered=await restored.Drafts.IgnoreQueryFilters().SingleAsync(d=>d.Id==archived.Id);
+        Assert.Equal(archived.StatusDate,recovered.StatusDate);
+        Assert.Equal(archived.TrashedUtc,recovered.TrashedUtc);
+        Assert.Equal(model.Id,recovered.ModelId);
+        Assert.Equal("Sold",recovered.Ownership);
+        Assert.Equal(model.Definition,(await restored.SharedModels.SingleAsync()).Definition);
         Assert.Equal(parent.Photos,board.Photos);
         Assert.Equal(parent.CreatedUtc,board.CreatedUtc);
         Assert.Equal("Initial owner",board.CreatedBy);
@@ -110,11 +127,24 @@ internal static class ExportFlow
         Assert.Equal(run.InputTokens,(await restored.ResearchRuns.SingleAsync(r=>r.Id==run.Id)).InputTokens);
         // Rehearse upgrading a populated version 3 restore in the disposable SQL instance.
         Assert.StartsWith("Restore_",restored.Database.GetDbConnection().Database);
+        // Before removing columns, the synthetic pilot represents these records as owned.
+        Assert.Equal(3,await restored.Drafts.IgnoreQueryFilters().CountAsync());
         await restored.Database.ExecuteSqlRawAsync("""
             ALTER TABLE dbo.Drafts DROP COLUMN CreatedBy,ModifiedBy,ModifiedUtc;
             ALTER TABLE dbo.Movements DROP COLUMN Actor;
             ALTER TABLE dbo.ResearchRuns DROP COLUMN PendingKey,AppliedUtc;
-            DELETE FROM dbo.CatalogVersions WHERE Version=4;
+            ALTER TABLE dbo.Drafts DROP CONSTRAINT CK_Ownership;
+            DECLARE @df sysname=OBJECT_NAME((SELECT default_object_id FROM sys.columns WHERE object_id=OBJECT_ID('dbo.Drafts') AND name='Ownership'));
+            DECLARE @drop nvarchar(400)=N'ALTER TABLE dbo.Drafts DROP CONSTRAINT '+QUOTENAME(@df);
+            EXEC(@drop);
+            DECLARE @fk sysname=(SELECT name FROM sys.foreign_keys WHERE referenced_object_id=OBJECT_ID('dbo.SharedModels'));
+            SET @drop=N'ALTER TABLE dbo.Drafts DROP CONSTRAINT '+QUOTENAME(@fk);
+            EXEC(@drop);
+            DROP INDEX IX_Drafts_ModelId ON dbo.Drafts;
+            ALTER TABLE dbo.Drafts DROP COLUMN ModelId,Ownership,StatusDate,TrashedUtc;
+            DROP TABLE dbo.SharedModels;
+            DELETE FROM dbo.CatalogVersions WHERE Version=1;
+            INSERT dbo.CatalogVersions(Version) VALUES(2),(3);
             """);
         restored.ChangeTracker.Clear();
         await restored.Initialize();
@@ -124,8 +154,9 @@ internal static class ExportFlow
         Assert.Equal(parent.Notes,previous.Notes);
         Assert.Null(previous.CreatedBy);
         Assert.Null(previous.ModifiedUtc);
+        Assert.Equal(3,await restored.Drafts.CountAsync());
         Assert.Equal(parent.Id,(await restored.Drafts.SingleAsync(x=>x.Id==child.Id)).ParentId);
-        Assert.Equal(3,await restored.Database.SqlQueryRaw<int>("SELECT Version AS [Value] FROM dbo.CatalogVersions").CountAsync());
+        Assert.Equal(1,await restored.Database.SqlQueryRaw<int>("SELECT Version AS [Value] FROM dbo.CatalogVersions").CountAsync());
 
         // Rehearse signed-in edits after a restore. The owner comes from the trusted
         // request principal and the original creator on the legacy item remains unknown.
@@ -178,9 +209,12 @@ internal static class ExportFlow
             var json=archive.GetEntry("catalog.json")!;
             using(var catalog=json.Open()){
                 var original=System.Text.Json.Nodes.JsonNode.Parse(catalog)!;
-                original["CatalogVersions"]!.AsArray().RemoveAt(2);
+                original.AsObject().Remove("SharedModels");
+                original["Drafts"]!.AsArray().RemoveAt(2);
+                original["CatalogVersions"]![0]!["Version"]=2;
+                original["CatalogVersions"]!.AsArray().Add(new {Version=3,AppliedUtc=DateTime.UtcNow});
                 foreach(var draft in original["Drafts"]!.AsArray()){
-                    foreach(var prop in new[]{"CreatedBy","ModifiedBy","ModifiedUtc"})draft!.AsObject().Remove(prop);
+                    foreach(var prop in new[]{"CreatedBy","ModifiedBy","ModifiedUtc","Ownership","ModelId","StatusDate","TrashedUtc"})draft!.AsObject().Remove(prop);
                 }
                 foreach(var movement in original["Movements"]!.AsArray())movement!.AsObject().Remove("Actor");
                 foreach(var run in original["ResearchRuns"]!.AsArray()){
@@ -213,8 +247,17 @@ internal static class ExportFlow
         var store=scope.ServiceProvider.GetRequiredService<PhotoStore>();
         Assert.StartsWith("Sandbox_",db.Database.GetDbConnection().Database);
         Assert.Equal(2,await db.Drafts.CountAsync());
+        Assert.Equal(legacy?2:3,await db.Drafts.IgnoreQueryFilters().CountAsync());
+        if(!legacy){
+            var recovered=await db.Drafts.IgnoreQueryFilters().SingleAsync(d=>d.TrashedUtc!=null);
+            Assert.Equal("Sold",recovered.Ownership);
+            Assert.Equal(new DateOnly(2024,6,12),recovered.StatusDate);
+            Assert.Equal((await db.SharedModels.SingleAsync()).Id,recovered.ModelId);
+        }
         var board=await db.Drafts.SingleAsync(x=>x.ParentId==null);
         Assert.Contains("DROP TABLE",board.Notes);
+        Assert.Equal(!legacy,board.ModelId.HasValue);
+        Assert.Equal(legacy?0:1,await db.SharedModels.CountAsync());
         Assert.Equal(legacy?null:"Initial owner",board.CreatedBy);
         Assert.Equal(legacy?null:"Restorer",board.ModifiedBy);
         Assert.Equal(legacy?null:"Inventory owner",(await db.Movements.SingleAsync()).Actor);
@@ -225,6 +268,6 @@ internal static class ExportFlow
         Assert.Equal(12,(await db.ResearchRuns.SingleAsync()).InputTokens);
         foreach(var name in new[]{"front.png","nested/back.png"})
             Assert.Equal(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aLgAAAABJRU5ErkJggg==").Length,await store.Size(board.RequestId,name));
-        Assert.Equal(3,await db.Database.SqlQueryRaw<int>("SELECT Version AS [Value] FROM dbo.CatalogVersions").CountAsync());
+        Assert.Equal(1,await db.Database.SqlQueryRaw<int>("SELECT Version AS [Value] FROM dbo.CatalogVersions").CountAsync());
     }
 }

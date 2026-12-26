@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 
-public record EditRecord(string Collection,string ItemType,string Location,string Notes,Details Details,Guid[]? AcceptedRuns=null);
+public record EditRecord(string Collection,string ItemType,string Location,string Notes,Details Details,Guid[]? AcceptedRuns=null,ModelLink? Shared=null);
 public record Move(string? Parent,string Slot,string Location);
 public record ServiceNote(string Text);
 public record BuildRequest(Guid Key,string Title,string Collection,string Location,Dictionary<string,string> Components);
@@ -8,7 +8,7 @@ public record BuildRequest(Guid Key,string Title,string Collection,string Locati
 public static class Inventory
 {
     static bool Text(string? value,int max) => value!=null && value.Length<=max && !value.Contains('\0');
-    static bool Fresh(HttpRequest req,Draft row) =>
+    internal static bool Fresh(HttpRequest req,Draft row) =>
         req.Headers.IfMatch.ToString()==$"\"{Convert.ToHexString(row.Revision)}\"";
 
     public static void Map(WebApplication app)
@@ -19,7 +19,7 @@ public static class Inventory
             await db.Drafts.AsNoTracking().SingleOrDefaultAsync(d=>d.Id==id) is Draft d
                 ? Results.Ok(d.Summary()) : Results.NotFound());
         items.MapPut("",Edit);
-        items.MapDelete("",Delete);
+        items.MapDelete("",Lifecycle.Trash);
         items.MapPost("/move",Transfer);
         items.MapGet("/metadata",Metadata);
         items.MapGet("/history",async (int id,Catalog db)=>
@@ -27,7 +27,7 @@ public static class Inventory
                 .Select(m=>new {m.CreatedUtc,m.Description,m.Actor}).ToListAsync());
         items.MapPost("/history",async (int id,ServiceNote note,Catalog db)=>{
             if (!Text(note.Text,1200)||string.IsNullOrWhiteSpace(note.Text)) return Results.BadRequest("Enter a test or maintenance note.");
-            if (!await db.Drafts.AnyAsync(x=>x.Id==id)) return Results.NotFound();
+            if (!await db.Drafts.IgnoreQueryFilters().AnyAsync(x=>x.Id==id)) return Results.NotFound();
             Log(db,id,"Service: "+note.Text.Trim());
             await db.SaveChangesAsync();
             return Results.NoContent();
@@ -36,7 +36,7 @@ public static class Inventory
 
     static async Task<IResult> Metadata(int id,Catalog db)
     {
-        var item=await db.Drafts.AsNoTracking().SingleOrDefaultAsync(i=>i.Id==id);
+        var item=await db.Drafts.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(i=>i.Id==id);
         if(item==null)return Results.NotFound();
         var latest=await db.Movements.AsNoTracking().Where(m=>m.ItemId==id)
             .OrderByDescending(m=>m.CreatedUtc).ThenByDescending(m=>m.Id)
@@ -60,27 +60,6 @@ public static class Inventory
     public static void Log(Catalog db,int id,string description) =>
         db.Movements.Add(new Movement{ ItemId=id,Description=description });
 
-    static async Task<IResult> Delete(int id,Catalog db,HttpRequest request,PhotoStore storage)
-    {
-        // Serialize against installation, system builds and photo replacement.
-        await using var tx=await db.Database.BeginTransactionAsync();
-        var row=await db.Drafts.FromSqlInterpolated($"SELECT * FROM dbo.Drafts WITH (UPDLOCK,HOLDLOCK) WHERE Id={id}")
-            .SingleOrDefaultAsync();
-        if(row==null)return Results.NotFound();
-        if(!Fresh(request,row))return Stale();
-        if(row.ParentId!=null||await db.Drafts.AnyAsync(child=>child.ParentId==id))
-            return Results.Conflict("Remove the installed parts and detach this item before deleting it.");
-        var originals=row.PhotoFiles();
-        await db.Movements.Where(m=>m.ItemId==id).ExecuteDeleteAsync();
-        await db.ResearchRuns.Where(r=>r.ItemId==id).ExecuteUpdateAsync(set=>set.SetProperty(r=>r.ItemId,(int?)null));
-        db.Drafts.Remove(row);
-        try { await db.SaveChangesAsync(); }
-        catch(DbUpdateConcurrencyException){return Stale();}
-        await tx.CommitAsync();
-        foreach(var file in originals)await storage.Discard(row.RequestId,file);
-        return Results.NoContent();
-    }
-
     static async Task<IResult> Edit(int id,EditRecord input,Catalog db,HttpRequest req)
     {
         var row=await db.Drafts.FindAsync(id);
@@ -102,6 +81,7 @@ public static class Inventory
         row.ItemType=input.ItemType.Trim();
         row.Location=input.Location.Trim();
         row.Notes=input.Notes.Trim();
+        if(await SharedModel.Apply(db,row,input.Shared,input.Details) is IResult issue)return issue;
         row.Details=input.Details.Encode();
         if(!db.Entry(row).Properties.Any(p=>p.IsModified))return Results.Ok(row.Summary());
         if(row.Location!=location)Log(db,id,$"Moved from {Place(location)} to {Place(row.Location)}.");
@@ -116,7 +96,7 @@ public static class Inventory
     }
 
     static string Place(string value) => string.IsNullOrWhiteSpace(value)?"unspecified location":value;
-    static IResult Stale()=>Results.Conflict("Another device changed this item. Refresh before saving.");
+    internal static IResult Stale()=>Results.Conflict("Another device changed this item. Refresh before saving.");
 
     public static string? CheckMove(Draft part,Draft? parent,string slot,IReadOnlyDictionary<int,Draft> items)
     {

@@ -31,7 +31,7 @@ Extract the ZIP and follow `README.txt`. Run the self-contained `restore.sql` in
 
 Each sandbox uses its own database (`Sandbox_<name>`) and private container (`sandbox-<name>`) in the existing local SQL Server and Azurite volumes. It persists on the PC, including private notes and EXIF metadata. Sandboxes require loopback, disable research calls and have no Azure sync. The dashboard and host PC should stay private. SQL rows and original photos both take local disk space.
 
-The importer accepts the schema 3 backup format up to 16 GiB, with a 64 MiB catalog, 32 MiB photo manifest, up to 100,000 originals and 20 MiB per original. Allow temporary disk space for the ZIP. Use only your own trusted exports. The app reads JSON, binds the values to a fixed SQL command and never runs the included SQL script. It checks linked files and validates SHA-256 for photos in newer backups. Earlier ZIPs still work without the hash. It preserves identifiers, placements, history and original file paths. SQL generates fresh rowversions.
+The importer accepts current baseline and earlier pilot ZIPs up to 16 GiB, with a 64 MiB catalog, 32 MiB photo manifest, up to 100,000 originals and 20 MiB per original. Allow temporary disk space for the ZIP. Use only your own trusted exports. The app reads JSON, binds the values to a fixed SQL command and never runs the included SQL script. It checks linked files and validates SHA-256 for photos in newer backups. Earlier ZIPs still work without the hash. It preserves identifiers, placements, history and original file paths. SQL generates fresh rowversions.
 
 Import requires empty storage. If another import, edits or leftover files block it, start a fresh sandbox. After an interrupted connection, reopen the same sandbox and check its contents first. Keep your original ZIP.
 
@@ -40,6 +40,19 @@ Import requires empty storage. If another import, edits or leftover files block 
 Open a physical item and choose **History**. Creation, most recent modification and service activity show local dates and times. UTC and creator/editor labels are server assigned. Azure uses the authenticated owner’s display name, falling back to **Catalog owner**. The unsigned PC trial and named sandboxes show their environment because there is no individual login there. Original creator and editor information survives ZIP export and local restoration.
 
 The research summary distinguishes completed lookups, failed attempts and local simulations. **AI suggestions saved** shows the most recent Save that retained a reviewed field or source from a completed real lookup. A lookup can be rejected. A cancelled form, removed suggestion or simulation cannot set this date. The API checks the successful run and item or new request ID. The catalog keeps usage metadata and your saved values. Older records retain the creation date, existing history and linked research outcomes. Missing authors, edits or suggestion acceptance remain unknown. A new approval for an unsaved form links to that record only on successful creation.
+
+## Models and individual copies
+
+1. Save an item with a model name. On the item choose **Create shared model**. This explicitly creates one reference entry for this hardware revision. Similar names are never matched automatically.
+2. Choose **Navigation menu → Shared models** to search the library, browse physical copies or **Add a copy**. A new copy starts with its own blank serial number, photos, location, condition, notes and title. To associate a saved item, open **Edit details**, choose the correct item type and select **Shared model**. Review the replacement fields before saving. **Reuse an existing model** is still available for independent one-time copies.
+3. On a linked item edit the manufacturer, model, part number, revision, description, references or specifications. Review the number of affected records and confirm the shared update to save. **All linked copies** includes sold and trashed items. Shared edits are transactional and recorded on each affected item. A stale copy or model version requires a refresh.
+4. For a variant or custom board, choose **Independent item** before editing. The last shared values stay with this copy. You can create a separate model from it. Individual notes, serial number, title, condition, photos, quantity, placements and repair histories stay with the physical record.
+
+## Ownership and recovery
+
+Use **Catalog status** on an item to record a sale, loan or retirement. Enter an event date and optional history note such as the sale price and currency or the loan return arrangements. A change covers the entire tracked lot. For a system, review all nested parts and explicitly confirm their inclusion. Remove any parts you plan to keep first. Physical condition stays independent of ownership.
+
+Choose **Navigation menu → Archive & trash** to search or filter these records, view originals and history, or **Return to inventory**. **Move to trash** is recoverable. **Restore item** restores the previous ownership state, with the same ID, notes, original photos, installations and history. A restored sold item stays sold until returned to inventory separately. There is no automatic purge. Archive and trash stay out of the active collection, component pickers and active inventory totals. Private ZIP backups include the full collection, linked models and trash.
 
 ## Cataloging
 
@@ -65,7 +78,7 @@ The local Aspire trial opens Collections immediately. Use https://127.0.0.1:7443
 
 On a phone, open the HTTPS URL printed by the capture resource in Aspire. Verify the self-signed certificate against the SHA-256 fingerprint in those logs. A restart creates a new certificate. The certificate lasts seven days. Allow browser camera access or select photos from the library. The Azure site requires the owner's Microsoft account.
 
-The local catalog uses SQL volume retrocollectionnext-sql and Blob emulator volume retrocollectionnext-azurite. Back up both together while stopped. Keep the original SQL project user secrets too. The versioned upgrade in server/Database preserves pilot IDs and adds inventory details, concurrency and component history. Startup imports missing referenced local originals without deleting the files. The cloud starts empty. There is no automatic synchronization.
+The local catalog uses SQL volume retrocollectionnext-sql and Blob emulator volume retrocollectionnext-azurite. Back up both together while stopped. Keep the original SQL project user secrets too. Database version 1 is the consolidated baseline. Pilot catalogs are upgraded in place under a transaction. Existing inventory, history and research rows are retained. Only the old pilot migration markers are replaced. In Azure, the authorized operator applies the schema before the protected application release. The runtime has read, add and update access to the shared model table. Startup imports missing referenced local originals without deleting the files. The cloud starts empty. There is no automatic synchronization.
 
 ## Optional research
 

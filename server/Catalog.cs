@@ -2,12 +2,19 @@ using Microsoft.EntityFrameworkCore;
 
 public sealed class Catalog(DbContextOptions<Catalog> options,IHttpContextAccessor? access=null) : DbContext(options)
 {
+    public DbSet<SharedModel> SharedModels => Set<SharedModel>();
     public DbSet<Draft> Drafts => Set<Draft>();
     public DbSet<Movement> Movements => Set<Movement>();
     public DbSet<ResearchRun> ResearchRuns => Set<ResearchRun>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
+        model.Entity<SharedModel>().Property(m=>m.Revision).IsRowVersion();
+        model.Entity<SharedModel>().Property(m=>m.ItemType).HasMaxLength(80);
+        model.Entity<Draft>().HasOne<SharedModel>().WithMany().HasForeignKey(d=>d.ModelId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<Draft>().Property(d=>d.Ownership).HasMaxLength(12).HasDefaultValue("Owned");
+        model.Entity<Draft>().ToTable("Drafts",t=>t.HasCheckConstraint("CK_Ownership","[Ownership] IN ('Owned','Loaned','Sold','Retired')"));
+        model.Entity<Draft>().HasQueryFilter(d=>d.TrashedUtc==null && d.Ownership=="Owned");
         model.Entity<Draft>().HasIndex(d => d.RequestId).IsUnique();
         model.Entity<Draft>().Property(d => d.Photos).HasMaxLength(500).IsConcurrencyToken();
         model.Entity<Draft>().Property(d => d.InInventory).HasDefaultValue(false);
@@ -77,6 +84,10 @@ public sealed class Draft
     public bool InInventory { get; set; }
     public byte[] Revision { get; set; } = null!;
     public string Details {get;set;} = "{}";
+    public Guid? ModelId {get;set;}
+    public string Ownership {get;set;}="Owned";
+    public DateOnly? StatusDate {get;set;}
+    public DateTime? TrashedUtc {get;set;}
     public int? ParentId {get;set;}
     public string? Slot {get;set;}
     public static string Code(int id) => $"RC-{id:D4}";
@@ -87,7 +98,7 @@ public sealed class Draft
 
     public object Summary() => new {
         id = $"RC-{Id:D4}", CreatedUtc, Collection, ItemType, Location, Notes,
-        InInventory, photoVersion = PhotoVersion(), version = Convert.ToHexString(Revision),
+        InInventory, ModelId, Ownership, StatusDate, TrashedUtc, photoVersion = PhotoVersion(), version = Convert.ToHexString(Revision),
         details = global::Details.Parse(Details), parentId = ParentId is int p ? Code(p) : null, Slot,
         photos = PhotoFiles().Select(file => $"/api/photos/{RequestId:N}/{file}")
     };

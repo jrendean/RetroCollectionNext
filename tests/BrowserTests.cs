@@ -70,6 +70,7 @@ public sealed class BrowserTests
         var backup=await ExportFlow.Verify(app.Services);
         await Run("collections-check.cjs");
         await Run("acceptance.cjs");
+        await Run("lifecycle-check.cjs");
         await app.StopAsync();
         await ResearchFlow.Verify(sql.ConnectionString);
         await using var sandbox=await Start("restore-"+Guid.NewGuid().ToString("N")[..12],"7745");

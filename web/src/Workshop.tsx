@@ -78,14 +78,14 @@ function Provenance({info}:{info:Metadata}){
    <div><dt>AI suggestions saved</dt><dd>{info.lastAppliedUtc?localTime(info.lastAppliedUtc):'None recorded'}</dd></div>
  </dl>
 }
-export function Workshop({item,items,open,changed}:Link&{item:Item;changed:(x:Item)=>void}){
+export function Workshop({item,items,open,changed,readOnly=false}:Link&{item:Item;readOnly?:boolean;changed:(x:Item)=>void}){
  const [part,focus]=useState<Item>()
  const [install,adding]=useState(false)
  const [target,choose]=useState('')
  const [location,setLocation]=useState('')
  const [slot,setSlot]=useState('')
  const [metadata,setMetadata]=useState<Metadata>()
- const [history,show]=useState(false)
+ const [history,show]=useState(readOnly)
  const [events,record]=useState<EventEntry[]>([])
  const [note,setNote]=useState('')
  const [error,fail]=useState('')
@@ -146,10 +146,10 @@ export function Workshop({item,items,open,changed}:Link&{item:Item;changed:(x:It
    <button disabled={busy||(install&&!target)} className="primary" onClick={move}>{install?'Confirm installation':'Confirm removal'}</button></div>
  </section>
  return <section className="box assembly">
-  <div className="tabs"><button aria-pressed={!history} onClick={()=>show(false)}>Installed parts ({installed.length})</button>
-   <button onClick={()=>{start(undefined,false);show(true)}} aria-pressed={history}><History/>History</button></div>
-  {history?<>{metadata&&<Provenance info={metadata}/>}<label>Test, repair or maintenance note<textarea maxLength={1200} value={note} rows={2} onChange={e=>setNote(e.target.value)}/></label>
-    <button disabled={busy||!note.trim()} onClick={addNote}>Log activity</button>
+  {!readOnly&&<div className="tabs"><button aria-pressed={!history} onClick={()=>show(false)}>Installed parts ({installed.length})</button>
+   <button onClick={()=>{start(undefined,false);show(true)}} aria-pressed={history}><History/>History</button></div>}
+  {history?<>{metadata&&<Provenance info={metadata}/>}{readOnly?<h2>History</h2>:<><label>Test, repair or maintenance note<textarea maxLength={1200} value={note} rows={2} onChange={e=>setNote(e.target.value)}/></label>
+    <button disabled={busy||!note.trim()} onClick={addNote}>Log activity</button></>}
     {events.map((event,i)=><div className="block" key={i}><small>{localTime(event.createdUtc)}{event.actor&&' · '+event.actor}</small><p>{event.description}</p></div>)}
   </>:<>
    {parents.length>0&&<div className="crumbs">{parents.reverse().map(p=><button className="text" key={p.id} onClick={()=>open(p)}>{nameOf(p)} ›</button>)}</div>}
