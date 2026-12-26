@@ -87,7 +87,7 @@ const live=new Map([
   ['Research__AzureResourceName','research.outputs.resourceName'],
   ['Research__Deployment','research.outputs.deploymentName'],
   ['Research__QuotaAccount','counter.outputs.name'],
-  ['Research__Enabled',"'true'"],['Research__CallsPerDay',"'5'"],['Research__AllowSearch',"'true'"]
+  ['Research__Enabled',"'true'"],['Research__CallsPerDay',"'15'"],['Research__AllowSearch',"'true'"]
 ])
 const emitted=Object.entries(fields).map(([name,expression])=>{
   const source=entries.find(e=>e[0]===name)

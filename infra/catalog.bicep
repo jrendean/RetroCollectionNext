@@ -71,10 +71,7 @@ module research 'modules/research.bicep' = {
 module counter 'modules/research-quota.bicep' = {
   name: 'catalog-research-meter'
   params: {
-    counterName: 'quota${suffix}'
-    subnet: subnet
-    appPrincipalId: identity.outputs.principalId
-    developerId: owner
+    storageAccountName: storage.outputs.name
   }
 }
 resource plan 'Microsoft.Web/serverfarms@2024-11-01' = {
@@ -98,7 +95,7 @@ var appSettings = [
   { name: 'Research__QuotaAccount', value: counter.outputs.name }
   { name: 'Research__Deployment', value: research.outputs.deploymentName }
   { name: 'Research__Enabled', value: 'true' }
-  { name: 'Research__CallsPerDay', value: '5' }
+  { name: 'Research__CallsPerDay', value: '15' }
   { name: 'Research__AllowSearch', value: 'true' }
     { name: 'PublicHost', value: empty(verifiedHost) ? host : verifiedHost }
     { name: 'WEBSITE_RUN_FROM_PACKAGE', value: '1' }
