@@ -34,11 +34,22 @@ public sealed class PhotoStore
         // Import only catalogued files from the earlier local trial. Keep the originals intact.
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "RetroCollectionNext","photos");
-        if (!Directory.Exists(root)) return;
+        // A redirected local application-data directory must not enable imports from another account.
+        var profile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if(!Path.IsPathFullyQualified(profile)||!Path.IsPathFullyQualified(root))return;
+        var allowed=Path.TrimEndingDirectorySeparator(Path.GetFullPath(profile))+Path.DirectorySeparatorChar;
+        root=Path.GetFullPath(root);
+        if(!root.StartsWith(allowed,StringComparison.Ordinal)||!Directory.Exists(root))return;
+        var relative=Path.GetRelativePath(profile,root);
+        foreach(var segment in relative.Split(Path.DirectorySeparatorChar)){
+            profile=Path.Combine(profile,Path.GetFileName(segment));
+            if((File.GetAttributes(profile)&FileAttributes.ReparsePoint)!=0)return;
+        }
         var rows = await db.Drafts.AsNoTracking().Select(x=>new { x.RequestId,x.Photos }).ToListAsync();
         var catalogued=rows.ToDictionary(r=>r.RequestId,
             r=>r.Photos.Split(',',StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal));
         foreach(var (id,path) in LocalOriginals(root,catalogued)){
+            if(!Path.GetFullPath(path).StartsWith(root+Path.DirectorySeparatorChar,StringComparison.Ordinal))continue;
             var file=Path.GetFileName(path);
             if(await Blob(id,file).ExistsAsync()) continue;
             await using var source=File.OpenRead(path);
@@ -51,12 +62,14 @@ public sealed class PhotoStore
         string root,IReadOnlyDictionary<Guid,HashSet<string>> catalogued)
     {
         var options=new EnumerationOptions { RecurseSubdirectories=false, AttributesToSkip=FileAttributes.ReparsePoint };
-        foreach(var folder in Directory.EnumerateDirectories(root,"*",options)){
-            if(!Guid.TryParseExact(Path.GetFileName(folder),"N",out var id) ||
+        var directory=new DirectoryInfo(root);
+        if((directory.Attributes&FileAttributes.ReparsePoint)!=0)yield break;
+        foreach(var folder in directory.EnumerateDirectories("*",options)){
+            if(!Guid.TryParseExact(folder.Name,"N",out var id) ||
                 !catalogued.TryGetValue(id,out var files))continue;
-            foreach(var path in Directory.EnumerateFiles(folder,"*",options)){
-                if(files.Contains(Path.GetFileName(path)) && Capture.Formats.ContainsKey(Path.GetExtension(path)))
-                    yield return (id,path);
+            foreach(var photo in folder.EnumerateFiles("*",options)){
+                if(files.Contains(photo.Name) && Capture.Formats.ContainsKey(photo.Extension))
+                    yield return (id,photo.FullName);
             }
         }
     }
