@@ -1,6 +1,7 @@
 using System.Data;
 using System.IO.Compression;
 using System.IO.Pipelines;
+using System.Security.Cryptography;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -13,7 +14,7 @@ public static class CatalogExport
     internal static bool Allowed(HttpContext context,bool local) =>
         !local || context.Connection.RemoteIpAddress is { } ip && IPAddress.IsLoopback(ip);
 
-    private sealed record CatalogVersion(int Version,DateTime AppliedUtc);
+    internal sealed record CatalogVersion(int Version,DateTime AppliedUtc);
 
     public static async Task<IResult> Download(HttpContext context,Catalog db,PhotoStore store,bool local)
     {
@@ -87,8 +88,12 @@ public static class CatalogExport
                 await using var input=image.Content;
                 var entry=archive.CreateEntry("originals/"+file.Name,CompressionLevel.NoCompression);
                 await using var photo=await entry.OpenAsync(cancel);
-                await input.CopyToAsync(photo,cancel);
-                manifest.Add(new {file.Name,image.Details.ContentType,image.Details.ContentLength});
+                using var hash=SHA256.Create();
+                await using var output=new CryptoStream(photo,hash,CryptoStreamMode.Write,leaveOpen:true);
+                await input.CopyToAsync(output,cancel);
+                await output.FlushFinalBlockAsync(cancel);
+                manifest.Add(new {file.Name,image.Details.ContentType,image.Details.ContentLength,
+                    Sha256=Convert.ToHexString(hash.Hash!) });
             }
             await Text("photos.json",JsonSerializer.Serialize(manifest));
             await Text("README.txt",$"""
@@ -96,6 +101,9 @@ public static class CatalogExport
                 {drafts.Count} inventory and draft rows, {movements.Count} history rows, {research.Count} research rows,
                 {versions.Count} catalog versions and {files.Count} original photos.
                 This ZIP is unencrypted. Protect the extracted files, notes and original photo metadata.
+
+                For a local test copy, run .\Start-Capture.ps1 -Sandbox test1 with a fresh name.
+                Open https://127.0.0.1:7444/ and select Import backup, then choose the intact ZIP.
 
                 Open restore.sql in SQL Server Management Studio, select a new blank SQL Server or Azure SQL
                 database (compatibility 130 or newer), review and run the script as the database owner.
@@ -146,6 +154,13 @@ public static class CatalogExport
             EXEC sys.sp_executesql N'{{(tables+"\n"+Upgrade.VersionsTable).Replace("'","''")}}';
 
             DECLARE @catalog nvarchar(max)=N'{{json.Replace("'","''")}}';
+            {{InsertRows}}
+            COMMIT;
+            """;
+    }
+
+    // Both restore paths share the column mapping. The local importer binds @catalog as data.
+    internal const string InsertRows="""
             INSERT dbo.CatalogVersions ([Version],AppliedUtc)
               SELECT [Version],AppliedUtc FROM OPENJSON(@catalog,'$.CatalogVersions')
               WITH ([Version] int, AppliedUtc datetime2(7));
@@ -171,7 +186,5 @@ public static class CatalogExport
               SELECT Id,ItemId,CreatedUtc,Mode,Outcome,InputTokens,OutputTokens FROM OPENJSON(@catalog,'$.ResearchRuns')
               WITH (Id uniqueidentifier, ItemId int, CreatedUtc datetime2(7), Mode nvarchar(24),
                     Outcome nvarchar(24), InputTokens int, OutputTokens int);
-            COMMIT;
             """;
-    }
 }

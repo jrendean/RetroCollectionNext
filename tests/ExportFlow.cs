@@ -12,7 +12,7 @@ using Xunit;
 internal static class ExportFlow
 {
     // BrowserTests has already verified both services are disposable emulators.
-    internal static async Task Verify(IServiceProvider services)
+    internal static async Task<byte[]> Verify(IServiceProvider services)
     {
         await using var scope=services.CreateAsyncScope();
         var source=new SqlConnectionStringBuilder(scope.ServiceProvider.GetRequiredService<Catalog>().Database.GetConnectionString()) {
@@ -37,7 +37,7 @@ internal static class ExportFlow
         await db.SaveChangesAsync();
         var incomplete=await CatalogExport.Download(context,db,store,true);
         Assert.Equal(409,Assert.IsAssignableFrom<IStatusCodeHttpResult>(incomplete).StatusCode);
-        byte[] data=[137,80,78,71,13,10,26,10];
+        byte[] data=Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aLgAAAABJRU5ErkJggg==");
         await store.Write(parent.RequestId,"front.png",new MemoryStream(data));
         await store.Write(parent.RequestId,"nested/back.png",new MemoryStream(data));
         var child=new Draft {
@@ -102,5 +102,55 @@ internal static class ExportFlow
         Assert.Equal(child.Details,cpu.Details);
         Assert.Equal(move.Description,(await restored.Movements.SingleAsync(m=>m.Id==move.Id)).Description);
         Assert.Equal(run.InputTokens,(await restored.ResearchRuns.SingleAsync(r=>r.Id==run.Id)).InputTokens);
+        // An invalid SQL attachment proves that the local restore only consumes JSON and photos.
+        using var browserFixture=new MemoryStream();
+        bytes.Position=0;
+        await bytes.CopyToAsync(browserFixture);
+        using(var edited=new ZipArchive(browserFixture,ZipArchiveMode.Update,leaveOpen:true)){
+            var script=edited.GetEntry("restore.sql")!;
+            await using var output=await script.OpenAsync();
+            output.SetLength(0);
+            await output.WriteAsync("THROW 51009, 'This script must not be run.', 1;"u8.ToArray());
+        }
+        return browserFixture.ToArray();
+    }
+
+    // First release ZIPs lack the optional integrity hash. Keep their manifest contract executable.
+    internal static byte[] EarlierBackup(byte[] current)
+    {
+        using var bytes=new MemoryStream();
+        bytes.Write(current);
+        using(var archive=new ZipArchive(bytes,ZipArchiveMode.Update,leaveOpen:true)){
+            var entry=archive.GetEntry("photos.json")!;
+            using var stream=entry.Open();
+            using var files=JsonDocument.Parse(stream);
+            var legacy=files.RootElement.EnumerateArray().Select(p=>new {
+                Name=p.GetProperty("Name").GetString(),
+                ContentType=p.GetProperty("ContentType").GetString(),
+                ContentLength=p.GetProperty("ContentLength").GetInt64()
+            }).ToArray();
+            stream.SetLength(0);
+            stream.Position=0;
+            JsonSerializer.Serialize(stream,legacy);
+        }
+        return bytes.ToArray();
+    }
+
+    internal static async Task CheckSandbox(IServiceProvider services)
+    {
+        await using var scope=services.CreateAsyncScope();
+        var db=scope.ServiceProvider.GetRequiredService<Catalog>();
+        var store=scope.ServiceProvider.GetRequiredService<PhotoStore>();
+        Assert.StartsWith("Sandbox_",db.Database.GetDbConnection().Database);
+        Assert.Equal(2,await db.Drafts.CountAsync());
+        var board=await db.Drafts.SingleAsync(x=>x.ParentId==null);
+        Assert.Contains("DROP TABLE",board.Notes);
+        var cpu=await db.Drafts.SingleAsync(x=>x.ParentId==board.Id);
+        Assert.Equal("CPU 1",cpu.Slot);
+        Assert.Equal(cpu.Id,(await db.Movements.SingleAsync()).ItemId);
+        Assert.Equal(12,(await db.ResearchRuns.SingleAsync()).InputTokens);
+        foreach(var name in new[]{"front.png","nested/back.png"})
+            Assert.Equal(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aLgAAAABJRU5ErkJggg==").Length,await store.Size(board.RequestId,name));
+        Assert.Equal(2,await db.Database.SqlQueryRaw<int>("SELECT Version AS [Value] FROM dbo.CatalogVersions").CountAsync());
     }
 }

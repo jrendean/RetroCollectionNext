@@ -22,6 +22,19 @@ Choose **Navigation menu → Export catalog → Download ZIP** while signed in a
 
 Extract the ZIP and follow `README.txt`. Run the self-contained `restore.sql` in a new blank SQL Server or Azure SQL database with compatibility level 130 or higher. It restores the schema and rows in one transaction, retains IDs and relationships, and regenerates SQL rowversions. Compare counts against `catalog.json`. Copy the contents of `originals/` to a separate private `originals` container, preserving paths and MIME types in `photos.json`. Verify photos and installed parts before switching databases. Configure identity grants separately. The archive covers application data and excludes cloud configuration, credentials and deleted blob versions.
 
+### Restore an Azure ZIP into a local Aspire sandbox
+
+1. Sign in to Azure-hosted RetroCollection and use **Export catalog → Download ZIP**. Keep this private file outside the checkout. Choose a time when you can leave the collection alone for the download.
+2. Stop your local Aspire AppHost. From the repository root in PowerShell run `.\Start-Capture.ps1 -Sandbox test1`. Choose a new name for each copy (1–32 lowercase letters or digits, optionally separated with single dashes). Use the local trial certificate procedure below.
+3. Open **https://127.0.0.1:7444/** on the PC. Check the sandbox banner. Choose **Navigation menu → Import backup**, select the intact ZIP, and click **Restore backup** once. Keep the page open until the record and photo counts appear. Compare them with `README.txt` and open an item with a photo and installed parts.
+4. Edit the copy freely. Restart with the same sandbox name to reopen it. To return to your normal local collection stop Aspire and run `.\Start-Capture.ps1` without the switch. It uses its usual port 7443. A different fresh name lets you import a newer backup.
+
+Each sandbox uses its own database (`Sandbox_<name>`) and private container (`sandbox-<name>`) in the existing local SQL Server and Azurite volumes. It persists on the PC, including private notes and EXIF metadata. Sandboxes require loopback, disable research calls and have no Azure sync. The dashboard and host PC should stay private. SQL rows and original photos both take local disk space.
+
+The importer accepts the schema 3 backup format up to 16 GiB, with a 64 MiB catalog, 32 MiB photo manifest, up to 100,000 originals and 20 MiB per original. Allow temporary disk space for the ZIP. Use only your own trusted exports. The app reads JSON, binds the values to a fixed SQL command and never runs the included SQL script. It checks linked files and validates SHA-256 for photos in newer backups. Earlier ZIPs still work without the hash. It preserves identifiers, placements, history and original file paths. SQL generates fresh rowversions.
+
+Import requires empty storage. If another import, edits or leftover files block it, start a fresh sandbox. After an interrupted connection, reopen the same sandbox and check its contents first. Keep your original ZIP.
+
 ## Cataloging
 
 Use **Add item** in a collection for its compatible types, or start from the home page to pick any type. A capacitor selects Electronic components. A game cartridge selects Video games. A shared part such as a CPU keeps your chosen computer collection. Clear the type to change families. Older mismatches are corrected in the form for review when you edit. Existing records keep their original data until Save.

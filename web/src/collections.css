@@ -124,3 +124,7 @@ dialog.export-dialog{max-width:440px}
 .list img,.missing{flex:none;width:76px;height:68px;background:#edf0ef;border-radius:10px;object-fit:cover;display:grid;place-items:center}
 .list button>span:not(.missing){flex:1;min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
 .list small{font-size:.875rem;font-weight:400}
+.sandbox{background:#fff0c9;border:1px solid #e3c277;color:#5b3e09;padding:10px 14px;border-radius:9px;margin-bottom:18px;overflow-wrap:anywhere}
+.export-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f4f6;padding:12px;border-radius:8px}
+.export-dialog input[type=file]{max-width:100%;padding:8px}
+.export-dialog [role=alert]{overflow-wrap:anywhere;color:#922122}
