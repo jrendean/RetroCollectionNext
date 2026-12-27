@@ -6,7 +6,7 @@ public static class CollectionRules
 {
     public const string Mismatch = "Choose an item type that belongs to this collection.";
     private sealed record Rules(string[] Computers, string Games, string Components,
-        string[] ComputerTypes, string[] GameTypes, string[] ComponentTypes, string[] Conditions);
+        string[] LaptopCollections, string[] ComputerTypes, string[] GameTypes, string[] ComponentTypes, string[] Conditions);
 
     private static readonly Rules Policy = ReadRules();
     private static Rules ReadRules()
@@ -25,6 +25,8 @@ public static class CollectionRules
     {
         var name = collection.Trim();
         var kind = type.Trim();
+        if (kind.Equals("Laptop",StringComparison.OrdinalIgnoreCase))
+            return Policy.LaptopCollections.Contains(name,StringComparer.OrdinalIgnoreCase);
         if (Policy.ComponentTypes.Contains(kind, StringComparer.OrdinalIgnoreCase)) return IsComponent(name);
         if (Policy.GameTypes.Contains(kind, StringComparer.OrdinalIgnoreCase))
             return name.Equals(Policy.Games, StringComparison.OrdinalIgnoreCase);

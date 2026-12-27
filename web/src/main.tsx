@@ -5,8 +5,8 @@ import {ItemActions,Records,Stock} from './Records'
 import {ImportBackup} from './ImportBackup'
 import {request} from './media'
 import {active,type SharedModel,type Item,isComponent,change,endpoint,nameOf,whereabouts} from './catalog'
-import {groupsOf,newItem} from './groups'
-import {Collections,InventoryList} from './Collections'
+import {collections,groupsOf,newItem} from './groups'
+import {Collections,InventoryList,Thumbnail} from './Collections'
 import {EditItem} from './EditItem'
 import {Gallery,EditPhotos} from './Photos'
 import {Build,Workshop} from './Workshop'
@@ -232,7 +232,7 @@ function App(){
       <div className="heading"><h2>Photos ({record.photos.length})</h2>
        {editable&&<button className="secondary" onClick={()=>go('photos')}><Camera/>{record.photos.length?'Edit photos':'Add photos'}</button>}
       </div>
-      {record.photos.length?<Gallery photos={record.photos} index={index} select={show}/>:<p>No photos yet.</p>}
+      {record.photos.length?<Gallery photos={record.photos} index={index} select={show}/>:<><div className={'detail-art color-'+collections.indexOf(record.collection)}><Thumbnail item={record}/></div><p>No photos yet.</p></>}
      </section>
      <section className="sheet description">
       <small>{[record.collection,record.itemType,record.id].filter(Boolean).join(' · ')}</small>

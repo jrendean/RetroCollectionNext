@@ -16,6 +16,7 @@ import policy from './collection-rules.json'
 export const conditions=policy.conditions
 export const isComponent=(name:string)=>name.trim().toLowerCase()===policy.components.toLowerCase()
 export const attributes:Record<string,string[]>={
+  Laptop:['Processor','CPU speed','RAM','Storage','Display','Resolution','Graphics','Optical drive','Battery','AC adapter','Operating system'],
   Computer:['Platform','Chassis','Power supply','Firmware','Operating system'],
   Motherboard:['Form factor','Chipset','CPU socket','Memory banks','Expansion slots','Power connectors','Battery','BIOS'],
   CPU:['Architecture','Socket','Clock (MHz)','Front-side bus (MHz)','L2 cache (KB)','Voltage (V)','Stepping','sSpec'],

@@ -3,6 +3,10 @@ using Xunit;
 public sealed class CollectionRulesTests
 {
     [Theory]
+    [InlineData("PC","Laptop",true)]
+    [InlineData(" Apple "," laptop ",true)]
+    [InlineData("Video games","Laptop",false)]
+    [InlineData("Electronic components","Laptop",false)]
     [InlineData("PC","Capacitor",false)]
     [InlineData(" Apple ","resistor",false)]
     [InlineData("PC","Game cartridge",false)]

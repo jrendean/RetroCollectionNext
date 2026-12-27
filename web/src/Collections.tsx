@@ -1,24 +1,46 @@
 import type {BrowseProps} from './navigation'
 import {useEffect,useState,useRef} from 'react'
-import {ChevronRight,ChevronLeft,Plus,ArrowUpRight,Box,ImageOff,Download,RefreshCw,Boxes,Layers} from 'lucide-react'
+import {ChevronRight,ChevronLeft,Plus,ArrowUpRight,Box,Download,RefreshCw,Boxes,Layers} from 'lucide-react'
 import {type Item,isComponent,nameOf,conditions,download,filterCatalog,whereabouts} from './catalog'
 import {collections,groupsOf,fitsCollection} from './groups'
 
 export type Show={items:Item[];open:(d:Item)=>void;add:(group:string)=>void;view:(group:string)=>void}
 const count=(n:number)=>n+' item'+(n===1?'':'s')
 const options=(a:string[])=>[...new Set(a.filter(Boolean))].sort().map(v=><option key={v}>{v}</option>)
-function Artwork({name}:{name:string}){
- const i=collections.indexOf(name)
- return i<0?<Box aria-hidden="true"/>:<span className={'art art-'+i} aria-hidden="true"/>
+// The first row is collection art. Later rows in the 6 × 6 sprite are item defaults.
+const sprites:[string,number][]=[
+ ['Motherboard',8],['CPU',9],['Memory',10],['Video card',11],['Sound card',12],['Network card',13],
+ ['Controller',14],['Power supply',15],['Floppy drive',16],['Hard drive',17],['Optical drive',18],
+ ['Monitor',19],['Keyboard',20],['Mouse',21],['Game',22],['Game cartridge',22],['Game disc',23],
+ ['Game controller',24],['Console accessory',25],['IC',26],['Resistor',27],['Capacitor',28],
+ ['Transistor',29],['Diode',30],['Connector',31],['Printed circuit board',32],['Software',33],
+ ['Drive',34],['Peripheral',35],['Console',4],['Game console',4]
+]
+const typeIcons=new Map(sprites.map(([name,slot])=>[name.toLowerCase(),slot]))
+
+function Artwork({name,itemType=''}:{name:string;itemType?:string}){
+ const group=collections.findIndex(c=>c.toLowerCase()===name.trim().toLowerCase())
+ const kind=itemType.trim().toLowerCase()
+ const laptop=collections[group]==='Apple'?7:6
+ const index=kind==='laptop'?laptop:typeIcons.get(kind)??group
+ if(index<0)return <Box aria-hidden="true"/>
+ const x=index%6*20
+ const y=Math.floor(index/6)*20
+ return <span className="art" style={{backgroundPosition:x+'% '+y+'%'}} aria-hidden="true"/>
+}
+
+export function Thumbnail({item}:{item:Item}){
+ const src=item.photos[0]
+ const [failed,fail]=useState('')
+ if(src&&failed!==src)return <img src={src} alt="" loading="lazy" onError={()=>fail(src)}/>
+ return <span className="missing"><Artwork name={item.collection} itemType={item.itemType}/></span>
 }
 
 export function ItemCard({item,open}:{item:Item;open:(d:Item)=>void}){
- const [failed,fail]=useState(false)
  const label=nameOf(item)
- const src=item.photos[0]
  return <button className="item-card" onClick={()=>open(item)}>
    <div className={'item-image color-'+collections.indexOf(item.collection)}>
-    {src&&!failed?<img src={src} alt="" loading="lazy" onError={()=>fail(true)}/>:failed?<ImageOff/>:<Artwork name={item.collection}/>}
+    <Thumbnail item={item}/>
    </div>
    <span className="caption"><b>{label}</b><small>{item.id} · {item.itemType||item.collection}{isComponent(item.collection)&&' · Qty '+item.details.quantity}</small></span>
  </button>
@@ -123,7 +145,7 @@ export function InventoryList({items,open,add,view,group,term,clear,refresh,buil
      <button className="primary" onClick={()=>add(group)}><Plus/>Add first item</button>}
   </div>:<section className="box list">
     {found.map(d=><button key={d.id} onClick={()=>open(d)}>
-      {d.photos[0]?<img loading="lazy" src={d.photos[0]} alt=""/>:<span className="missing"><Artwork name={d.collection}/></span>}
+      <Thumbnail item={d}/>
       <span><b>{nameOf(d)} · {d.id}</b>
         <small>{[d.collection,d.itemType,!isComponent(d.collection)&&d.details.condition,whereabouts(d,items)].filter(Boolean).join(' · ')}</small>
         {(d.details.reviewReason||d.details.listedOn)&&<small className="item-flags">
