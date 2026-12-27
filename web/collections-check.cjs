@@ -56,10 +56,17 @@ async function check(){
      const options=()=>type.locator('option').evaluateAll(nodes=>nodes.map(x=>x.value))
      assert.equal(await group.inputValue(),'Amiga')
      for(const irrelevant of ['Resistor','Capacitor','Game cartridge'])assert(!(await options()).includes(irrelevant))
+     assert(!(await options()).includes('Laptop'))
      await group.selectOption('Apple')
+     assert((await options()).includes('Laptop'))
      assert(!(await options()).includes('Resistor'))
      assert(!(await options()).includes('Game cartridge'))
      await group.selectOption('PC')
+     assert((await options()).includes('Laptop'))
+     await type.selectOption('Laptop')
+     assert.deepEqual(await group.locator('option').evaluateAll(rows=>rows.map(o=>o.value).filter(Boolean)),['PC','Apple'])
+     await page.getByLabel('Battery',{exact:true}).waitFor()
+     await type.selectOption('CPU')
      assert(!(await options()).includes('Game cartridge'))
      await group.selectOption('Amiga')
      await page.getByRole('combobox',{name:'Item type',exact:true}).selectOption('CPU')
@@ -159,6 +166,26 @@ async function check(){
      await results.first().waitFor()
      assert.deepEqual(errors,[])
      console.log('Empty, cancel, search navigation and overflowing carousel passed at '+width)
+     // Exercise distinct default artwork using only synthetic items.
+     const samples=[
+       ['Video games','Console'],['Video games','Game'],['Video games','Game disc'],
+       ['Video games','Console accessory'],['Video games','Game controller'],
+       ['PC','Laptop'],['Apple','Laptop'],['PC','Computer'],['PC','CPU'],['PC','Memory'],
+       ['PC','Motherboard'],['PC','Video card'],['Electronic components','Capacitor'],['Electronic components','Resistor']
+     ]
+     const fixture=rows[0]
+     rows=samples.map(([collection,itemType],index)=>({...fixture,id:'S-'+index,collection,itemType}))
+     await page.reload()
+     await page.locator('.item-card').first().waitFor()
+     assert.equal(await page.locator('.item-image .art').count(),samples.length)
+     const icons=await page.locator('.item-image .art').evaluateAll(els=>els.map(el=>getComputedStyle(el).backgroundPosition))
+     assert.equal(new Set(icons).size,samples.length)
+     assert(await page.locator('.item-image .art').evaluateAll(icons=>icons.every(el=>{
+       const art=el.getBoundingClientRect(),card=el.closest('.item-image').getBoundingClientRect()
+       return art.width>card.height*.8&&Math.abs(art.x+art.width/2-card.x-card.width/2)<2
+     })))
+     await page.locator('.item-card').first().click()
+     await page.locator('.detail-art .art').waitFor()
      await snapshot(page)
      await ctx.close()
    }

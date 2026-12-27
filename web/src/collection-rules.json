@@ -7,8 +7,10 @@
   ],
   "games": "Video games",
   "components": "Electronic components",
+  "laptopCollections": ["PC", "Apple"],
   "computerTypes": [
     "Computer",
+    "Laptop",
     "Motherboard",
     "CPU",
     "Memory",

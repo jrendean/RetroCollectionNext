@@ -83,15 +83,9 @@ dialog.export-dialog{max-width:440px}
 .cover>svg:last-child{position:absolute;top:15px;right:17px;width:19px;height:19px;opacity:.66}
 .texture{position:absolute;inset:0;background:radial-gradient(#24303d20 0.82px,transparent 1px) 50% 50%/12px 12px;mask-image:linear-gradient(90deg,#000b,transparent 53%,#000b)}
 .cover:before{content:'';position:absolute;width:56%;height:18%;top:78%;left:22%;background:radial-gradient(ellipse, #36405539,transparent 66%)}
-.art{display:inline-block;background-image:url('/collection-icons.png');background-repeat:no-repeat;background-size:300% 200%;width:auto;aspect-ratio:1;height:100%;flex:none;position:relative}
+.art{display:inline-block;background-image:url('/collection-icons.png?v=2');background-repeat:no-repeat;background-size:600% 600%;width:auto;aspect-ratio:1;height:100%;flex:none;position:relative}
 .cover .art{height:94%;filter:drop-shadow(0 6px 3px #24354a1f);transition:transform .25s ease}
 .cover:hover .art{transform:scale(1.045)}
-.art-0{background-position:0 0}
-.art-1{background-position:50% 0}
-.art-2{background-position:100% 0}
-.art-3{background-position:0 100%}
-.art-4{background-position:50% 100%}
-.art-5{background-position:100% 100%}
 .category-info{display:flex;gap:10px;padding:16px 19px;align-items:center;justify-content:space-between}
 .category-info button:first-child{padding:0;border:0;flex:1;display:grid;justify-content:start;gap:5px;text-align:left;overflow-wrap:anywhere;background:transparent}
 .category-info strong{font-size:1.21rem}
@@ -109,7 +103,12 @@ dialog.export-dialog{max-width:440px}
 .item-card{flex:0 0 calc((100% - 64px)/5);display:block;text-align:left;padding:0;scroll-snap-align:start;min-width:0}
 .item-card:focus-visible{outline-offset:-3px}
 .item-image{height:auto;aspect-ratio:1.42}
+.item-image .missing,.detail-art .missing{display:grid;place-items:center;position:absolute;background:transparent;width:auto;height:auto;inset:0}
 .item-image .art{position:absolute;height:86%}
+.detail-art{display:grid;place-items:center;position:relative;height:218px;margin-top:14px;border-radius:12px;background:var(--paper,#edf0ef)}
+.detail-art .missing{inset:4%}
+.detail-art .art,.list .art{height:90%}
+.detail-art svg{width:50px;height:50px;color:var(--muted)}
 .item-image img{height:100%;width:100%;position:absolute;object-fit:cover;inset:0}
 .caption{display:grid;gap:6px;padding:13px}
 .caption>*{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}
@@ -121,7 +120,7 @@ dialog.export-dialog{max-width:440px}
 .list{padding:0!important;overflow:hidden}
 .list button{display:flex;width:100%;text-align:left;justify-content:flex-start;gap:15px;padding:15px 20px;border:none;border-radius:0;background:#fff}
 .list button+button{border-top:1px solid var(--line)}
-.list img,.missing{flex:none;width:76px;height:68px;background:#edf0ef;border-radius:10px;object-fit:cover;display:grid;place-items:center}
+.list img,.list .missing{flex:none;width:76px;height:68px;background:#edf0ef;border-radius:10px;object-fit:cover;display:grid;place-items:center}
 .list button>span:not(.missing){flex:1;min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
 .list small{font-size:.875rem;font-weight:400}
 .sandbox{background:#fff0c9;border:1px solid #e3c277;color:#5b3e09;padding:10px 14px;border-radius:9px;margin-bottom:18px;overflow-wrap:anywhere}

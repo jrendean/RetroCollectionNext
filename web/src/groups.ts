@@ -12,6 +12,8 @@ for(const [types,targets] of [
  for(const type of types)destinations.set(key(type),targets)
 }
 
+destinations.set(key('Laptop'),policy.laptopCollections)
+
 export function fitsCollection(type:string,collection:string){
  const allowed=destinations.get(key(type))
  if(!allowed||!collection.trim())return true
