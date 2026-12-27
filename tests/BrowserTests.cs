@@ -93,7 +93,7 @@ public sealed class BrowserTests
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
                 ["Entra:Tenant"]=Guid.NewGuid().ToString(),["Entra:Owner"]=Guid.NewGuid().ToString()
             }).Build())).ToArray();
-        var service=new Azure.Storage.Blobs.BlobServiceClient(photos);
+        var service=new Azure.Storage.Blobs.BlobServiceClient(photos,PhotoStore.Options());
         var key=Guid.NewGuid();
         var sql=new SqlConnectionStringBuilder(template){InitialCatalog=""};
         // Local SQL/Azurite test run only. Keep each generated store for the lifetime of this test.

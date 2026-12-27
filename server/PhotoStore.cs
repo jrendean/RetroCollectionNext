@@ -13,7 +13,7 @@ public sealed class PhotoStore
         container=new BlobContainerClient(connection,sandbox==""?"originals":"sandbox-"+sandbox,Options());
     }
 
-    private static BlobClientOptions Options()=>new(BlobClientOptions.ServiceVersion.V2024_11_04);
+    internal static BlobClientOptions Options()=>new(BlobClientOptions.ServiceVersion.V2024_11_04);
 
     internal static BlobServiceClient Cloud(string connection,IConfiguration config)
     {
