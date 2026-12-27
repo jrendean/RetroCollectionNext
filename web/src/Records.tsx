@@ -1,3 +1,4 @@
+import type {BrowseProps} from './navigation'
 import {useRef,useState} from 'react'
 import {BookOpen,RotateCcw,Trash2,ChevronRight,Plus,Link2} from 'lucide-react'
 import {active,ancestors,change,modelName,nameOf, type Item,type SharedModel} from './catalog'
@@ -14,11 +15,12 @@ function Copy({row,open}:{row:Item;open:(d:Item)=>void}){
  </button>
 }
 
-export function Records({items,open,models,library,add}:Browse&{
+export function Records({items,open,models,library,add,filters,changeFilters}:Browse&BrowseProps&{
   models:SharedModel[];library:boolean;add:(m:SharedModel)=>void
 }){
- const [term,type]=useState('')
- const [filter,select]=useState('All')
+ const {keyword:term,ownership:filter}=filters
+ const type=(keyword:string)=>changeFilters({keyword})
+ const select=(ownership:string)=>changeFilters({ownership})
  const matches=(word:string)=>word.toLowerCase().includes(term.toLowerCase().trim())
  const archived=items.filter(x=>!active(x))
  const entries=archived.filter(x=>(filter==='All'||filter===status(x))&&
