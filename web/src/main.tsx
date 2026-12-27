@@ -12,17 +12,16 @@ import {Gallery,EditPhotos} from './Photos'
 import {Build,Workshop} from './Workshop'
 import './collections.css'
 import './forms.css'
-import {DraftContext,canLeave,type DraftState} from './navigation'
-
-type Screen='loading'|'home'|'inventory'|'add'|'archive'|'models'|'detail'|'edit'|'photos'|'build'
+import {DraftContext,canLeave,emptyFilters,useCatalogHistory,type Screen,type DraftState} from './navigation'
 
 function App(){
  const [screen,setScreen]=useState<Screen>('loading')
- const [source,returnTo]=useState<Screen>('home')
+ const [browse,setBrowse]=useState(emptyFilters)
  const [allRows,setItems]=useState<Item[]>([])
  const [models,setModels]=useState<SharedModel[]>([])
  const items=allRows.filter(active)
- const [record,setRecord]=useState<Item>()
+ const [recordId,select]=useState<string>()
+ const record=allRows.find(row=>row.id===recordId)
  const [group,choose]=useState('')
  const [term,search]=useState('')
  const [index,show]=useState(0)
@@ -43,10 +42,24 @@ function App(){
  const [sequence,newDraft]=useState(0)
  const leave=()=>!busy&&canLeave(draft.current)
  const filters=groupsOf(items)
- const backLabel=source==='archive'?'Archive & trash':source==='models'?'Shared models':source==='inventory'?group||'Inventory':'Collections'
- function go(next:Screen,message=''){
+ const navigation=useCatalogHistory({screen,id:recordId,group,term,index,filters:browse},leave,(page,message)=>{
+   select(page.id);choose(page.group);search(page.term);show(page.index);setBrowse(page.filters)
+   display(page.screen,message)
+ })
+ const source=navigation.previous
+ const backLabel=source?.screen==='archive'?'Archive & trash':source?.screen==='models'?'Shared models':
+   source?.screen==='inventory'?source.group||'Inventory':source?.screen==='detail'?'Previous item':'Collections'
+ const browsing={filters:browse,changeFilters:(changes:Partial<typeof browse>)=>setBrowse(old=>({...old,...changes}))}
+ function display(next:Screen,message=''){
    toggle(false);find(false);report('');notify(message);setScreen(next)
-   if(next!=='inventory')window.scrollTo(0,0)
+ }
+ function go(next:Screen,message=''){
+   // Leaving a form replaces it so Back cannot reopen a submitted draft.
+   const editor=(value:Screen)=>['add','build','photos','edit'].includes(value)
+   if(screen!=='loading'&&(!editor(screen)||editor(next))&&(next!==screen||next==='detail'))navigation.push()
+   if(next!==screen)setBrowse(emptyFilters)
+   display(next,message)
+   window.scrollTo(0,0)
  }
  function home(){
    if(!leave())return
@@ -54,16 +67,15 @@ function App(){
  }
  function view(collection:string,reset=true){
    if(!leave())return
-   choose(collection);if(reset)search('');go('inventory');window.scrollTo(0,0)
+   choose(collection);if(reset)search('');go('inventory')
  }
  function open(d:Item,note=''){
-   if(screen==='home'||screen==='inventory'||screen==='archive'||screen==='models')returnTo(screen)
-   setRecord(d);show(0);go('detail',note)
+   if(screen==='detail'&&recordId===d.id)return
+   select(d.id);show(0);go('detail',note)
  }
  function add(c:string){
    if(!leave())return
    newDraft(n=>n+1)
-   returnTo(screen==='inventory'?'inventory':'home')
    create(newItem(c));go('add')
  }
  function copy(model:SharedModel){
@@ -71,16 +83,15 @@ function App(){
    const sample=allRows.find(d=>d.modelId===model.id)
    const blank=newItem(sample?.collection??'')
    newDraft(n=>n+1)
-   returnTo('models')
    create({...blank,modelId:model.id,itemType:model.itemType,details:{...blank.details,...model.details}})
    go('add')
  }
  function build(){
    if(!leave())return
    newDraft(n=>n+1)
-   returnTo(screen==='home'?'home':'inventory');go('build')
+   go('build')
  }
- function back(){go(source)}
+ function back(){if(leave())navigation.back()}
  function fail(e:unknown){report((e as Error).message)}
  async function refresh(initial=false){
    setBusy(true);report('')
@@ -92,7 +103,6 @@ function App(){
      setCanExport(access.canExport===true)
      const rows:Item[]=[...await list.json(),...await past.json()]
      setItems(rows);setModels(await library.json())
-     setRecord(previous=>previous&&rows.find(d=>d.id===previous.id))
      if(initial)go('home')
    }catch(e){
      fail(e)
@@ -110,15 +120,17 @@ function App(){
  function update(d:Item){
    setItems(previous=>[d,...previous.filter(x=>x.id!==d.id)].sort((a,b)=>b.id.localeCompare(a.id,undefined,{numeric:true})))
  }
- function commit(d:Item,msg:string){
-   update(d);create(undefined);open(d,msg)
+ function commit(d:Item,msg:string,photo?:number){
+   update(d)
+   if(screen==='edit'||screen==='photos')navigation.back(msg,photo)
+   else open(d,msg)
  }
  async function savePhotos(data:FormData,i:number){
    if(!record||busy)return
    setBusy(true);report('')
    try{
      const d:Item=await (await request(endpoint(record)+'/photos',{method:'PUT',body:data})).json()
-     commit(d,'Photos saved');show(Math.min(i,Math.max(0,d.photos.length-1)))
+     commit(d,'Photos saved',Math.min(i,Math.max(0,d.photos.length-1)))
    }catch(e){fail(e)}finally{setBusy(false)}
  }
  async function logout(){
@@ -127,7 +139,7 @@ function App(){
  function query(value:string){
    if(screen!=='inventory'&&!leave())return
    search(value)
-   if(screen!=='inventory'){choose('');setScreen('inventory');notify('');toggle(false)}
+   if(screen!=='inventory'){choose('');go('inventory');find(true)}
  }
  const editable=record&&active(record)
  const props={items,open:(d:Item)=>open(d),view,add}
@@ -187,21 +199,21 @@ function App(){
   {error&&<p role="alert">{error} <button onClick={()=>{if(!leave())return;void refresh(true)}} disabled={busy}>Reload</button></p>}
   {notice&&<p role="status" className="notice">{notice}</p>}
   {screen==='loading'&&!error&&<p>Connecting to your catalog…</p>}
-  {(screen==='archive'||screen==='models')&&<Records key={screen} items={allRows} models={models} open={props.open} library={screen==='models'} add={copy}/>}
+  {(screen==='archive'||screen==='models')&&<Records key={screen} {...browsing} items={allRows} models={models} open={props.open} library={screen==='models'} add={copy}/>}
   {screen==='home'&&<Collections {...props}/>}
-  {screen==='inventory'&&<InventoryList {...props} term={term} group={group} clear={()=>search('')} view={g=>view(g,false)}
+  {screen==='inventory'&&<InventoryList {...props} {...browsing} term={term} group={group} clear={()=>search('')} view={g=>view(g,false)}
     refresh={()=>void refresh()} build={build}/>}
-  {screen==='build'&&<Build key={sequence} items={items} initial={group} done={d=>{commit(d,'System created');void refresh()}} cancel={()=>{if(leave())back()}}/>}
+  {screen==='build'&&<Build key={sequence} items={items} initial={group} done={d=>{commit(d,'System created');void refresh()}} cancel={back}/>}
   {screen==='add'&&adding&&<>
     <div className="page-title"><h1>Add item</h1></div>
-    <EditItem models={models} key={sequence} item={adding} items={items} lock={setBusy} saved={d=>{commit(d,'Item added');if(d.modelId||record?.modelId)void refresh()}} cancel={()=>{if(leave()){create(undefined);back()}}}/>
+    <EditItem models={models} key={sequence} item={adding} items={items} lock={setBusy} saved={d=>{commit(d,'Item added');if(d.modelId||record?.modelId)void refresh()}} cancel={back}/>
   </>}
   {screen==='edit'&&record&&<>
     <div className="page-title"><h1>Edit item</h1><small>{record.id}</small></div>
-    <EditItem models={models} item={record} items={items} lock={setBusy} cancel={()=>{if(leave())go('detail')}} saved={d=>{commit(d,'Details saved');if(d.modelId||record?.modelId)void refresh()}}/>
+    <EditItem models={models} item={record} items={items} lock={setBusy} cancel={back} saved={d=>{commit(d,'Details saved');if(d.modelId||record?.modelId)void refresh()}}/>
   </>}
   {screen==='photos'&&record&&<div className="box edit-shots">
-    <EditPhotos item={record} initial={index} busy={busy} save={savePhotos} cancel={()=>{if(leave())go('detail')}}/>
+    <EditPhotos item={record} initial={index} busy={busy} save={savePhotos} cancel={back}/>
   </div>}
   {screen==='detail'&&record&&<>
     <div className="subnav"><button className="link" onClick={back}><ArrowLeft/>{backLabel}</button>
@@ -233,9 +245,9 @@ function App(){
     </div>
     <ItemActions key={'actions'+record.id+record.version} item={record} models={models} items={allRows} open={props.open}
       busy={busy} lock={setBusy} edit={()=>go('edit')}
-      finish={(d,msg)=>{update(d);setRecord(d);go('detail',msg);void refresh()}}/>
+      finish={(d,msg)=>{update(d);display('detail',msg);void refresh()}}/>
     <Workshop readOnly={!editable} key={record.id+record.version} item={record} items={editable?items:allRows} open={props.open}
-      changed={d=>{update(d);if(d.id===record.id)setRecord(d);void refresh()}}/>
+      changed={d=>{update(d);void refresh()}}/>
   </>}
  </main>
  </DraftContext.Provider>

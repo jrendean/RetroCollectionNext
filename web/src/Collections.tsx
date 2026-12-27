@@ -1,3 +1,4 @@
+import type {BrowseProps} from './navigation'
 import {useEffect,useState,useRef} from 'react'
 import {ChevronRight,ChevronLeft,Plus,ArrowUpRight,Box,ImageOff,Download,RefreshCw,Boxes,Layers} from 'lucide-react'
 import {type Item,isComponent,nameOf,conditions,download,filterCatalog,whereabouts} from './catalog'
@@ -85,11 +86,12 @@ export function Collections(props:Show){
  </>
 }
 
-export function InventoryList({items,open,add,view,group,term,clear,refresh,build}:Show&{
+export function InventoryList({items,open,add,view,group,term,clear,refresh,build,filters,changeFilters}:Show&BrowseProps&{
  group:string;term:string;clear:()=>void;refresh:()=>void;build:()=>void
 }){
- const [type,kind]=useState('')
- const [state,filter]=useState('')
+ const {type,status:state}=filters
+ const kind=(type:string)=>changeFilters({type})
+ const filter=(status:string)=>changeFilters({status})
  const found=filterCatalog(items,term,'',type,state).filter(x=>!group||x.collection.toLowerCase()===group.toLowerCase())
  const hasFilter=!!(state||type||term)
  return <>
