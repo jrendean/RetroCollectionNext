@@ -1,8 +1,9 @@
 import type {BrowseProps} from './navigation'
 import {useEffect,useState,useRef} from 'react'
-import {ChevronRight,ChevronLeft,Plus,ArrowUpRight,Box,Download,RefreshCw,Boxes,Layers} from 'lucide-react'
-import {type Item,isComponent,nameOf,conditions,download,filterCatalog,whereabouts} from './catalog'
-import {collections,groupsOf,fitsCollection} from './groups'
+import {LayoutGrid,List,ChevronRight,ChevronLeft,Plus,ArrowUpRight,Box,Download,RefreshCw,Boxes,Layers} from 'lucide-react'
+import {choices} from './Choice'
+import {attributes,type Item,isComponent,nameOf,conditions,download,filterCatalog,whereabouts} from './catalog'
+import {availablePart,collections,groupsOf,fitsCollection} from './groups'
 
 export type Show={items:Item[];open:(d:Item)=>void;add:(group:string)=>void;view:(group:string)=>void}
 const count=(n:number)=>n+' item'+(n===1?'':'s')
@@ -112,38 +113,93 @@ export function Collections(props:Show&{review:()=>void}){
  </>
 }
 
+const normalize=(v:string)=>v.trim().toLowerCase()
+
+// Start from the whole type so changing one filter never hides the other choices.
+function properties(items:Item[],type:string,selected:Record<string,string>){
+ const fields=new Map<string,{label:string;values:string[]}>()
+ function add(label:string,value:string){
+   const id=normalize(label)
+   if(!id||!value.trim())return
+   if(!fields.has(id))fields.set(id,{label:label.trim(),values:[]})
+   fields.get(id)!.values.push(value)
+ }
+ for(const d of items){
+   for(const [field,value] of Object.entries(d.details.specs))add(field,value)
+ }
+ for(const [label,value] of Object.entries(selected))add(label,value)
+ const order=attributes[type]??[]
+ return [...fields.values()].map(f=>({...f,values:choices(f.values)})).sort((a,b)=>{
+   const rank=(label:string)=>order.indexOf(label)<0?order.length:order.indexOf(label)
+   return rank(a.label)-rank(b.label)||a.label.localeCompare(b.label)
+ })
+}
+
+function matchesSpecs(item:Item,selected:Record<string,string>){
+ return Object.entries(selected).every(([label,value])=>Object.entries(item.details.specs).some(
+   ([key,stored])=>normalize(label)===normalize(key)&&normalize(value)===normalize(stored)))
+}
+
 export function InventoryList({items,open,add,view,group,term,clear,refresh,build,filters,changeFilters}:Show&BrowseProps&{
  group:string;term:string;clear:()=>void;refresh:()=>void;build:()=>void
 }){
- const {type,status:state}=filters
- const kind=(type:string)=>changeFilters({type})
+ const {type,status:state,specs}=filters
+ const [expanded,expand]=useState(false)
+ const [grid,setGrid]=useState(()=>{try{return localStorage.getItem('inventory-layout')==='grid'}catch{return false}})
+ function layout(grid:boolean){
+   setGrid(grid)
+   try{localStorage.setItem('inventory-layout',grid?'grid':'list')}catch{/* Storage can be disabled. */}
+ }
+ const kind=(type:string)=>{expand(false);changeFilters({type,specs:{}})}
  const filter=(status:string)=>changeFilters({status})
- const found=filterCatalog(items,term,'',type,state).filter(x=>!group||x.collection.toLowerCase()===group.toLowerCase())
+ const inGroup=(d:Item)=>!group||normalize(d.collection)===normalize(group)
+ const fields=type?properties(items.filter(d=>inGroup(d)&&d.itemType===type),type,specs):[]
+ const found=filterCatalog(items,term,'',type,state).filter(d=>inGroup(d)&&matchesSpecs(d,specs))
+ function selectSpec(label:string,value:string){
+   const next={...specs}
+   if(value)next[label]=value
+   else delete next[label]
+   changeFilters({specs:next})
+ }
  const hasFilter=!!(state||type||term)
  return <>
   <div className="page-title">
     <div><h1>{group||'Inventory'}</h1><p role="status">{count(found.length)}{hasFilter?' matching your filters':''}</p></div>
     <div className="row">
-      {fitsCollection('Computer',group)&&<button className="secondary" disabled={!items.some(d=>!d.parentId&&!d.details.listedOn&&d.details.quantity===1)} onClick={build}><Boxes/>Create system</button>}
+      {fitsCollection('Computer',group)&&<button className="secondary" disabled={!items.some(d=>availablePart(group||'PC',d))} onClick={build}><Boxes/>Create system</button>}
       <button className="icon" aria-label="Refresh inventory" onClick={refresh}><RefreshCw/></button>
       <button className="icon" aria-label="Export matching items" title="Export JSON" disabled={!found.length} onClick={()=>download(found)}><Download/></button>
     </div>
   </div>
   <div className="filters">
+    <div className="view-switch" role="group" aria-label="Inventory layout">
+      <button title="List view" aria-label="List view" aria-pressed={!grid} onClick={()=>layout(false)}><List/></button>
+      <button title="Grid view" aria-label="Grid view" aria-pressed={grid} onClick={()=>layout(true)}><LayoutGrid/></button>
+    </div>
     <select aria-label="Filter collection" value={group} onChange={e=>{kind('');filter('');view(e.target.value)}}>
       <option value="">All collections</option>{options(groupsOf(items))}</select>
     <select aria-label="Filter type" value={type} onChange={e=>kind(e.target.value)}>
-      <option value="">All types</option>{options(items.filter(d=>!group||d.collection.toLowerCase()===group.toLowerCase()).map(d=>d.itemType))}</select>
+      <option value="">All types</option>{options(items.filter(inGroup).map(d=>d.itemType))}</select>
     <select aria-label="Filter status" value={state} onChange={e=>filter(e.target.value)}>
       <option value="">All statuses</option>{options(['Needs review',...(!isComponent(group)?['Listed for sale']:[]),...(!group||isComponent(group)?['Out of stock']:[]),
         'Loose','Installed','Assemblies',...(isComponent(group)?[]:conditions)])}</select>
     {hasFilter&&<button onClick={()=>{kind('');filter('');clear()}}>Clear filters</button>}
   </div>
+  {fields.length>0&&<div className="spec-filters" role="group" aria-label={type+' filters'}>
+    {fields.map(({label,values},i)=> (expanded||i<3||specs[label])&&<label key={label}>{label}
+      <select value={specs[label]??''} onChange={e=>selectSpec(label,e.target.value)}>
+        <option value="">Any</option>{values.map(v=><option key={v}>{v}</option>)}
+      </select>
+    </label>)}
+    {fields.length>3&&<button className="link" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?'Fewer filters':'More filters'}</button>}
+  </div>}
   {!found.length?<div className="nothing sheet">
    <Layers/><h2>{hasFilter?'No matching items':group?'No items in '+group+' yet':'Your inventory is empty'}</h2>
    {hasFilter?<button onClick={()=>{kind('');filter('');clear();view('')}}>Show all items</button>:
      <button className="primary" onClick={()=>add(group)}><Plus/>Add first item</button>}
-  </div>:<section className="box list">
+  </div>:grid?<section className="inventory-grid">
+    {found.map(d=><ItemCard key={d.id} item={d} open={open}/>)}
+  </section>:<section className="box list">
     {found.map(d=><button key={d.id} onClick={()=>open(d)}>
       <Thumbnail item={d}/>
       <span><b>{nameOf(d)} · {d.id}</b>

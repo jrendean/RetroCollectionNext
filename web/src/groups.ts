@@ -21,6 +21,16 @@ export function fitsCollection(type:string,collection:string){
         (allowed===policy.computers&&!collections.some(c=>key(c)===key(collection)))
 }
 
+const systemParts=new Set(policy.systemParts.map(key))
+
+export function systemPart(collection:string,part:Item){
+ return key(collection)===key(part.collection)&&fitsCollection('Computer',collection)&&systemParts.has(key(part.itemType))
+}
+
+export function availablePart(collection:string,part:Item){
+ return !part.parentId&&!part.details.listedOn&&part.details.quantity===1&&systemPart(collection,part)
+}
+
 export function collectionsFor(type:string,all:string[]){
  return all.filter(c=>fitsCollection(type,c))
 }

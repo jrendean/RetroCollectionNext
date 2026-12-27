@@ -113,6 +113,9 @@ public static class Inventory
             return "Track a single physical item before installation.";
         if(parent==null)return part.ParentId==null?"This part is already loose.":null;
         if(part.ParentId!=null)return "Remove this part first.";
+        if(parent.ItemType.Trim().Equals("Computer",StringComparison.OrdinalIgnoreCase) &&
+           !CollectionRules.SystemPart(parent.Collection,part.Collection,part.ItemType))
+            return "Choose a hardware part from this system's collection.";
         var seen=new HashSet<int>{part.Id};
         for(Draft? current=parent;current!=null;current=current.ParentId is int next?items[next]:null)
             if(!seen.Add(current.Id))return "An item cannot contain itself or an ancestor.";
@@ -171,6 +174,7 @@ public static class Inventory
         if(prior!=null)return Results.Ok(prior.Summary());
         foreach(var (code,version) in build.Components){
             if(!rows.TryGetValue(code,out var part)||!part.InInventory||part.ParentId!=null||
+                !CollectionRules.SystemPart(build.Collection,part.Collection,part.ItemType)||
                 Convert.ToHexString(part.Revision)!=version||Details.Parse(part.Details) is not {Quantity:1,ListedOn:null})
                 return Results.Conflict("A selected part changed. Refresh available parts.");
         }
