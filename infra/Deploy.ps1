@@ -20,7 +20,18 @@ $groupInfo=Azure group show -n $Group
 if($groupInfo.location -ne 'westus3'){throw 'This cost profile is for West US 3.'}
 $owner=(Azure ad signed-in-user show).id
 if(!$owner){throw 'Sign in with the catalog owner account.'}
-$deployArgs=@('-g',$Group,'--subscription',$account.id,'--template-file','work/catalog.azure.json','--parameters',"owner=$owner",'ownerName=catalog-owner')
+# Use the same owner binding as the runtime and schema operator.
+$env:Entra__Tenant=$account.tenantId
+$env:Entra__Owner=$owner
+$catalogName=dotnet run --no-launch-profile --project server -c Release --no-build -- catalog-name
+if($LASTEXITCODE -or $catalogName -cnotmatch '^rc-[0-9a-f]{56}$' -or @($catalogName).Count -ne 1){throw 'Verify the release build and catalog owner.'}
+$databases=@(Azure sql server list -g $Group | ForEach-Object {
+    Azure sql db list -g $Group -s $_.name | Where-Object name -ne master
+})
+if($databases.Count -and ($databases.Count -ne 1 -or $databases[0].name -cne $catalogName)){
+    throw 'Back up and migrate the current owner before provisioning a different database.'
+}
+$deployArgs=@('-g',$Group,'--subscription',$account.id,'--template-file','work/catalog.azure.json','--parameters',"owner=$owner","catalogName=$catalogName",'ownerName=catalog-owner')
 # Preserve a verified custom domain on release upgrades.
 $custom='retrocollection.app'
 $binding=Azure webapp list -g $Group | Where-Object { $_.hostNameSslStates | Where-Object { $_.name -eq $custom -and $_.sslState -eq 'SniEnabled' } }
@@ -34,7 +45,9 @@ if(!(Test-Path work/package-live/wwwroot/index.html)){throw 'Build React and pub
 $art=(Resolve-Path work/package-live/wwwroot/collection-icons.png).Path
 if((Get-FileHash $art).Hash -ne (Get-FileHash web/public/collection-icons.png).Hash){throw 'Unexpected collection artwork.'}
 $forbidden=Get-ChildItem work/package-live -File -Recurse | Where-Object {
-    $_.FullName -ne $art -and $_.Name -match '\.(pfx|pem|key|cmd|exe|log|heic|png|jpe?g|env|sql|bak|webp|mov|avif)
+    $_.FullName -ne $art -and $_.Name -match '\.(pfx|pem|key|cmd|exe|log|heic|png|jpe?g|env|sql|bak|webp|mov|avif)$'
+}
+if($forbidden){
     throw 'Unexpected package content. Publish a clean framework-dependent build.'
 }
 if($AdminIPv4){

@@ -6,7 +6,7 @@ using Azure.Core;
 // One-time local operator command. The App Service identity cannot create tables or grant access.
 internal static class Provision
 {
-    public static async Task Apply(string server,Guid? identity)
+    public static async Task Apply(string server,Guid? identity,string catalog)
     {
         if(!server.EndsWith(".database.windows.net",StringComparison.OrdinalIgnoreCase)
             || Uri.CheckHostName(server)!=UriHostNameType.Dns || identity==Guid.Empty)
@@ -14,7 +14,7 @@ internal static class Provision
         var admin=new AzureCliCredential();
         var token=await admin.GetTokenAsync(new TokenRequestContext(["https://database.windows.net/.default"]));
         await using var connection=new SqlConnection(new SqlConnectionStringBuilder {
-            DataSource=server,InitialCatalog="RetroCollectionNext",Encrypt=SqlConnectionEncryptOption.Mandatory,
+            DataSource=server,InitialCatalog=catalog,Encrypt=SqlConnectionEncryptOption.Mandatory,
             TrustServerCertificate=false,ConnectTimeout=20
         }.ConnectionString){AccessToken=token.Token};
         await connection.OpenAsync();

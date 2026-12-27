@@ -4,6 +4,9 @@
 param location string = 'westus3'
 param owner string
 param ownerName string
+@minLength(59)
+@maxLength(59)
+param catalogName string
 param client string
 @allowed(['', 'retrocollection.app'])
 param verifiedHost string = ''
@@ -42,6 +45,7 @@ module sql 'modules/sql.bicep' = {
     location: location
     owner: owner
     ownerName: ownerName
+    catalogName: catalogName
     subnet: subnet
   }
 }
@@ -56,6 +60,7 @@ module storage 'modules/storage.bicep' = {
 module rights 'modules/blob-role.bicep' = {
   name: 'catalog-blob-rights'
   params: {
+    catalogName: catalogName
     storage_outputs_name: storage.outputs.name
     principalId: identity.outputs.principalId
   }

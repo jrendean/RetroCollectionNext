@@ -5,6 +5,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Xunit;
+using Microsoft.EntityFrameworkCore;
 
 public sealed class BrowserTests
 {
@@ -66,6 +67,7 @@ public sealed class BrowserTests
             finally{if(!child.HasExited)child.Kill(true);}
             Assert.True(child.ExitCode==0,(await stdout)+(await stderr));
         }
+        await VerifyCatalogBoundaries(sql.ConnectionString,photos);
         await using var app=await Start("","7744");
         var backup=await ExportFlow.Verify(app.Services);
         await Run("collections-check.cjs");
@@ -81,5 +83,43 @@ public sealed class BrowserTests
         await Run("import-check.cjs",ExportFlow.EarlierBackup(backup),legacy:true);
         await ExportFlow.CheckSandbox(earlier.Services,legacy:true);
         await earlier.StopAsync();
+    }
+
+    // Both accounts deliberately have the same numeric record ID and original path.
+    // Isolation comes from physical stores, even when a query ignores lifecycle filters.
+    private static async Task VerifyCatalogBoundaries(string template,string photos)
+    {
+        var actors=Enumerable.Range(0,2).Select(_=>OwnerCatalog.Configured(
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
+                ["Entra:Tenant"]=Guid.NewGuid().ToString(),["Entra:Owner"]=Guid.NewGuid().ToString()
+            }).Build())).ToArray();
+        var service=new Azure.Storage.Blobs.BlobServiceClient(photos);
+        var key=Guid.NewGuid();
+        var sql=new SqlConnectionStringBuilder(template){InitialCatalog=""};
+        // Local SQL/Azurite test run only. Keep each generated store for the lifetime of this test.
+        foreach(var scope in actors){
+            var address=scope.Connection(sql.ConnectionString);
+            await using var db=new Catalog(new DbContextOptionsBuilder<Catalog>().UseSqlServer(address).Options);
+            await db.Initialize();
+            var container=service.GetBlobContainerClient(scope.Name);
+            await container.CreateAsync();
+            var blob=container.GetBlobClient($"{key:N}/sample.jpg");
+            await blob.UploadAsync(BinaryData.FromString(scope.Name));
+            var entry=new Draft{ RequestId=key,Collection="PC",ItemType="Part",Location="",Notes="",
+                Details=new Details{Title=scope.Name}.Encode(),Photos="sample.jpg",InInventory=true };
+            db.Add(entry);
+            await db.SaveChangesAsync();
+            Assert.Equal(1,entry.Id);
+        }
+        foreach(var scope in actors){
+            var address=scope.Connection(sql.ConnectionString);
+            await using var db=new Catalog(new DbContextOptionsBuilder<Catalog>().UseSqlServer(address).Options);
+            var draft=await db.Drafts.IgnoreQueryFilters().SingleAsync();
+            Assert.Equal(scope.Name,Details.Parse(draft.Details).Title);
+            var photosForUser=new PhotoStore(service,scope);
+            await photosForUser.CheckPrivate();
+            var data=await photosForUser.Originals.GetBlobClient($"{key:N}/sample.jpg").DownloadContentAsync();
+            Assert.Equal(scope.Name,data.Value.Content.ToString());
+        }
     }
 }

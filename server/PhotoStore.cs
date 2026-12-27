@@ -9,17 +9,32 @@ public sealed class PhotoStore
 
     public PhotoStore(string connection, bool local, IConfiguration config,string sandbox="")
     {
-        var options = new BlobClientOptions(BlobClientOptions.ServiceVersion.V2024_11_04);
-        if (local) container = new BlobContainerClient(connection, sandbox==""?"originals":"sandbox-"+sandbox,options);
-        else {
-            if (!Uri.TryCreate(connection,UriKind.Absolute,out var endpoint) || endpoint.Scheme!="https" ||
-                endpoint.Query.Length!=0 || endpoint.UserInfo.Length!=0 ||
-                !endpoint.Host.EndsWith(".blob.core.windows.net", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Production needs the Azure Blob service URI.");
-            container = new BlobServiceClient(endpoint,
-                Access.Identity(config),options)
-                .GetBlobContainerClient("originals");
-        }
+        if(!local)throw new InvalidOperationException("Use an owner-scoped store for hosted originals.");
+        container=new BlobContainerClient(connection,sandbox==""?"originals":"sandbox-"+sandbox,Options());
+    }
+
+    private static BlobClientOptions Options()=>new(BlobClientOptions.ServiceVersion.V2024_11_04);
+
+    internal static BlobServiceClient Cloud(string connection,IConfiguration config)
+    {
+        if(!Uri.TryCreate(connection,UriKind.Absolute,out var endpoint)||endpoint.Scheme!="https"||
+           endpoint.Query.Length!=0||endpoint.UserInfo.Length!=0||endpoint.AbsolutePath!="/"||
+           endpoint.Fragment.Length!=0||!endpoint.IsDefaultPort||
+           !endpoint.Host.EndsWith(".blob.core.windows.net",StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Production needs the Azure Blob service URI.");
+        return new BlobServiceClient(endpoint,Access.Identity(config),Options());
+    }
+
+    internal PhotoStore(BlobServiceClient service,OwnerCatalog owner)
+    {
+        container=service.GetBlobContainerClient(owner.Name);
+    }
+
+    internal async Task CheckPrivate()
+    {
+        var result=await container.GetPropertiesAsync();
+        if(result.Value.PublicAccess!=PublicAccessType.None)
+            throw new InvalidOperationException("The catalog container must be private.");
     }
 
     internal BlobContainerClient Originals => container;

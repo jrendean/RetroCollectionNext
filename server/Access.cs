@@ -20,7 +20,7 @@ public static class Access
     {
         string Need(string key) => Guid.Parse(builder.Configuration["Entra:"+key]??throw new InvalidOperationException("Missing owner sign-in configuration.")).ToString();
         var tenant=Need("Tenant");
-        var owner=Need("Owner");
+        var expected=OwnerCatalog.Configured(builder.Configuration);
         var client=Need("Client");
         var identity=Identity(builder.Configuration);
         builder.Services.AddAuthentication(opts=>{
@@ -54,8 +54,7 @@ public static class Access
                 context.TokenEndpointRequest.ClientAssertion=proof.Token;
             };
             opt.Events.OnTokenValidated=context=>{
-                var user=context.Principal!;
-                if(user.FindFirst("tid")?.Value!=tenant||user.FindFirst("oid")?.Value!=owner)
+                if(OwnerCatalog.Authorize(context.Principal,expected)==null)
                     context.Fail("This account is not the catalog owner.");
                 return Task.CompletedTask;
             };
@@ -150,9 +149,14 @@ public static class Access
             await next();
         });
         if(!local){
+            var expected=OwnerCatalog.Configured(app.Configuration);
             app.UseAuthentication();
             app.Use(async (ctx,next)=>{
-                if(ctx.User.Identity?.IsAuthenticated==true)await next();
+                if(ctx.User.Identity?.IsAuthenticated==true){
+                    // Re-check cookies issued before an owner configuration change.
+                    if(OwnerCatalog.Authorize(ctx.User,expected)==null){ctx.Response.StatusCode=403;return;}
+                    await next();
+                }
                 else if(ctx.Request.Path.StartsWithSegments("/api"))ctx.Response.StatusCode=401;
                 else await ctx.ChallengeAsync();
             });

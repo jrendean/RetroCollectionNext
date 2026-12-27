@@ -9,9 +9,50 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Xunit;
+using Microsoft.Extensions.Configuration;
 
 public class CloudAccessTests
 {
+    [Fact]
+    public void OnlyAUniqueValidatedOwnerCanChooseBothStores()
+    {
+        var tenant=Guid.NewGuid();
+        var owner=Guid.NewGuid();
+        OwnerCatalog Pin(Guid directory,Guid subject)=>OwnerCatalog.Configured(
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
+                ["Entra:Tenant"]=directory.ToString(),["Entra:Owner"]=subject.ToString()
+            }).Build());
+        ClaimsPrincipal Session(Guid tid,Guid oid)=>new(new ClaimsIdentity(
+            [new Claim("tid",tid.ToString()),new Claim("oid",oid.ToString())],"cookie"));
+        var pinned=Pin(tenant,owner);
+        var user=Session(tenant,owner);
+        var scope=Assert.IsType<OwnerCatalog>(OwnerCatalog.Authorize(user,pinned));
+        Assert.NotSame(scope,pinned);
+        Assert.Matches("^rc-[a-f0-9]{56}$",scope.Name);
+        var another=Pin(tenant,Guid.NewGuid());
+        var foreign=Pin(Guid.NewGuid(),owner);
+        Assert.NotEqual(another.Name,scope.Name);
+        Assert.NotEqual(foreign.Name,scope.Name);
+        Assert.Null(OwnerCatalog.Authorize(user,another));
+        Assert.Null(OwnerCatalog.Authorize(user,foreign));
+        Assert.Null(OwnerCatalog.Authorize(null,pinned));
+        Assert.Null(OwnerCatalog.Authorize(new ClaimsPrincipal(),pinned));
+        var duplicate=Session(tenant,owner);
+        ((ClaimsIdentity)duplicate.Identity!).AddClaim(new Claim("oid",owner.ToString()));
+        Assert.Null(OwnerCatalog.Authorize(duplicate,pinned));
+        var unsigned=new ClaimsPrincipal(new ClaimsIdentity(user.Claims));
+        Assert.Null(OwnerCatalog.Authorize(unsigned,pinned));
+        var sql=new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(scope.Connection("Server=localhost;Encrypt=True"));
+        Assert.Equal(scope.Name,sql.InitialCatalog);
+        Assert.Throws<InvalidOperationException>(()=>scope.Connection("Server=localhost;Database="+another.Name));
+        Assert.Throws<InvalidOperationException>(()=>Pin(tenant,Guid.Empty));
+        var endpoint=new Uri("https://example.blob.core.windows.net/");
+        var storage=new Azure.Storage.Blobs.BlobServiceClient(endpoint);
+        Assert.Equal(scope.Name,new PhotoStore(storage,scope).Originals.Name);
+        Assert.NotEqual(scope.Name,new PhotoStore(storage,another).Originals.Name);
+        Assert.Throws<InvalidOperationException>(()=>PhotoStore.Cloud("http://localhost/",new ConfigurationBuilder().Build()));
+    }
+
     [Theory]
     [InlineData("Development", "true", null, true)]
     [InlineData("Development", null, null, false)]
@@ -121,5 +162,20 @@ public class CloudAccessTests
         Assert.True(await Reject(tenant,Guid.NewGuid().ToString()));
         Assert.True(await Reject(Guid.NewGuid().ToString(),owner));
         Assert.False(await Reject(tenant,owner));
+
+        // A correctly protected cookie can still contain an earlier owner's claims.
+        var cookies=app.Services.GetRequiredService<IOptionsMonitor<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>>()
+            .Get("Cookies");
+        async Task<HttpStatusCode> AsAccount(string id)
+        {
+            var principal=new ClaimsPrincipal(new ClaimsIdentity([new Claim("tid",tenant),new Claim("oid",id)],"cookie"));
+            using var message=new HttpRequestMessage(HttpMethod.Get,"/api/export");
+            var ticket=cookies.TicketDataFormat.Protect(new AuthenticationTicket(principal,"Cookies"));
+            message.Headers.Add("Cookie",cookies.Cookie.Name+"="+ticket);
+            using var response=await client.SendAsync(message);
+            return response.StatusCode;
+        }
+        Assert.Equal(HttpStatusCode.Forbidden,await AsAccount(Guid.NewGuid().ToString()));
+        Assert.Equal(HttpStatusCode.OK,await AsAccount(owner));
     }
 }

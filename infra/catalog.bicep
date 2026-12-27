@@ -4,6 +4,9 @@
 param location string = 'westus3'
 param owner string
 param ownerName string
+@minLength(59)
+@maxLength(59)
+param catalogName string
 param client string
 @allowed(['', 'retrocollection.app'])
 param verifiedHost string = ''
@@ -42,6 +45,7 @@ module sql 'modules/sql.bicep' = {
     location: location
     owner: owner
     ownerName: ownerName
+    catalogName: catalogName
     subnet: subnet
   }
 }
@@ -56,6 +60,7 @@ module storage 'modules/storage.bicep' = {
 module rights 'modules/blob-role.bicep' = {
   name: 'catalog-blob-rights'
   params: {
+    catalogName: catalogName
     storage_outputs_name: storage.outputs.name
     principalId: identity.outputs.principalId
   }
@@ -77,7 +82,7 @@ resource plan 'Microsoft.Web/serverfarms@2024-11-01' = {
 }
 var identityName = take('capture_identity-${uniqueString(resourceGroup().id)}', 128)
 var appSettings = [
-      { name: 'ConnectionStrings__Catalog', value: 'Server=tcp:${sql.outputs.fqdn},1433;Encrypt=True;Authentication="Active Directory Managed Identity";Database=RetroCollectionNext' }
+      { name: 'ConnectionStrings__Catalog', value: 'Server=tcp:${sql.outputs.fqdn},1433;Encrypt=True;Authentication="Active Directory Managed Identity";Database=${catalogName}' }
   { name: 'ConnectionStrings__photos', value: storage.outputs.blobEndpoint }
   { name: 'Entra__Owner', value: owner }
   { name: 'Entra__Tenant', value: subscription().tenantId }
