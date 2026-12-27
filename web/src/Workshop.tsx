@@ -11,7 +11,7 @@ function Summary({item}:{item:Item}){
 }
 
 import {Choice,choices} from './Choice'
-import {groupsOf,collectionsFor,fitsCollection} from './groups'
+import {systemPart,availablePart,groupsOf,collectionsFor,fitsCollection} from './groups'
 
 export function Build({items,cancel,done,initial}:{initial?:string;items:Item[];cancel:()=>void;done:(d:Item)=>void}){
  const [title,setTitle]=useState('')
@@ -24,7 +24,7 @@ export function Build({items,cancel,done,initial}:{initial?:string;items:Item[];
  const [busy,wait]=useState(false)
  useDraft(!!(title||location||collection!==initialCollection||selected.length),busy)
  const [key]=useState(()=>crypto.randomUUID())
- const available=items.filter(d=>!d.parentId&&!d.details.listedOn&&d.details.quantity===1)
+ const available=items.filter(d=>availablePart(collection,d))
  const matches=filterCatalog(available,q,'','','')
  const included=items.filter(d=>ancestors(d,items).some(p=>selected.includes(p)))
  async function submit(){
@@ -42,7 +42,7 @@ export function Build({items,cancel,done,initial}:{initial?:string;items:Item[];
     <section className="box">
       <div className="heading"><h2>Available parts</h2><small>{available.length} loose</small></div>
       <label>Find parts<input type="search" value={q} onChange={e=>search(e.target.value)} placeholder="Search by type, model, ID…"/></label>
-      {!matches.length&&<p>Only individual, uninstalled inventory items appear here.</p>}
+      {!matches.length&&<p>{q?'No matching parts.':'No loose hardware parts available for this collection.'}</p>}
       {matches.map(d=><label className="partrow" key={d.id}><input type="checkbox" disabled={busy} checked={selected.includes(d)}
         onChange={()=>pick(selected.includes(d)?selected.filter(x=>x!==d):[...selected,d])}/>
         <span><Summary item={d}/><small>{[d.location,...items.filter(p=>p.parentId===d.id).map(nameOf)].filter(Boolean).join(' · ')}</small></span></label>)}
@@ -50,7 +50,10 @@ export function Build({items,cancel,done,initial}:{initial?:string;items:Item[];
     <section className="box">
       <h2>New system</h2>
       <label>System name<input maxLength={150} value={title} onChange={e=>setTitle(e.target.value)} placeholder="DOS gaming tower"/></label>
-      <Choice label="Collection" value={collection} values={collectionsFor('Computer',groupsOf(items))} maxLength={60} required change={group}/>
+      <Choice label="Collection" value={collection} values={collectionsFor('Computer',groupsOf(items))} maxLength={60} required change={next=>{
+        group(next)
+        pick(selected.filter(d=>availablePart(next,d)))
+      }}/>
       <Choice label="Location" value={location} values={choices(items.map(i=>i.location))} maxLength={100} empty="Optional" change={place}/>
       <div className="block"><h3>Selected parts ({selected.length+included.length})</h3>
       {[...selected,...included].map(d=><p key={d.id}>{nameOf(d)} · {d.id} {d.parentId&&'on '+d.parentId}</p>)}</div>
@@ -92,9 +95,10 @@ export function Workshop({item,items,open,changed,readOnly=false}:Link&{item:Ite
  const [busy,wait]=useState(false)
  const parents=ancestors(item,items)
  const inside=(p:Item)=>ancestors(p,items).includes(item)||ancestors(p,items).some(x=>x.id===item.id)
+ const compatible=(host:Item,child:Item)=>host.itemType.trim().toLowerCase()!=='computer'||systemPart(host.collection,child)
  const free=items.filter(p=>!p.parentId&&!p.details.listedOn&&p.id!==item.id&&p.details.quantity===1&&
-   !parents.some(x=>x.id===p.id))
- const targets=items.filter(p=>p.id!==item.id&&!inside(p)&&!p.details.listedOn&&p.details.quantity===1)
+   compatible(item,p)&&!parents.some(x=>x.id===p.id))
+ const targets=items.filter(p=>p.id!==item.id&&compatible(p,item)&&!inside(p)&&!p.details.listedOn&&p.details.quantity===1)
  const installed=items.filter(inside)
  const buildOrder=(d:Item):Item[]=>items.filter(x=>x.parentId===d.id).flatMap(y=>[y,...buildOrder(y)])
  function start(row:Item|undefined,attach:boolean){

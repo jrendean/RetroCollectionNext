@@ -38,8 +38,8 @@ async function check(){
    const config=await status(await api.get('/api/research'),200)
    assert.equal(config.enabled,false)
    const random=()=>crypto.randomUUID()
-   const make=async(kind,photo=true)=>{
-     const data={requestId:random(),collection:'PC',itemType:kind,location:'Bin A',notes:'Test '+token}
+   const make=async(kind,photo=true,collection='PC')=>{
+     const data={requestId:random(),collection,itemType:kind,location:'Bin A',notes:'Test '+token}
      if(photo)data.photos=sample
      const draft=await status(await api.post('/api/drafts',{multipart:data}),200)
      const retry=await status(await api.post('/api/drafts',{multipart:data}),200)
@@ -75,10 +75,26 @@ async function check(){
    const board=await promote(await make('Motherboard',false))
    const ram=await promote(await make('Memory',false))
    const other=await promote(await make('Memory',false))
+   const excluded=[]
+   for(const [group,kind] of [['Apple','Laptop'],['Apple','CPU'],['Video games','Game'],['Electronic components','Capacitor'],['PC','Software']]){
+     excluded.push(await promote(await make(kind,false,group)))
+   }
+   const hardware=async(kind,specs)=>{
+     const loose=await promote(await make(kind,false))
+     return status(await put(loose,{specs}),200)
+   }
+   const atx=await hardware('Motherboard',{'Form factor':'ATX',Chipset:'TX'})
+   const at=await hardware('Motherboard',{'Form factor':'AT',Chipset:'HX'})
+   const scsi=await hardware('Hard drive',{Interface:'SCSI',Capacity:'1 GB'})
+   await hardware('Hard drive',{Interface:'IDE',Capacity:'2 GB'})
    const args={key:random(),title:'Tower '+token,collection:'PC',location:'Room 1',components:{[board.id]:board.version}}
    await status(await api.post('/api/systems',{data:{...args,collection:'Electronic components'}}),400)
+   for(const bad of excluded){
+     await status(await api.post('/api/systems',{data:{...args,key:random(),components:{[bad.id]:bad.version}}}),409)
+   }
    const pc=await status(await api.post('/api/systems',{data:args}),200)
    assert.equal((await status(await api.post('/api/systems',{data:args}),200)).id,pc.id)
+   await status(await move(excluded[0],pc),409)
    await status(await move(proc,board,'Socket 3'),200)
    await status(await move(ram,board,'DIMM 1'),200)
    await status(await move(other,board,'dimm 1'),409)
@@ -148,7 +164,9 @@ async function check(){
      await page.getByRole('combobox',{name:'Socket',exact:true}).selectOption('Socket 7')
      await page.getByText('Clock (MHz)',{exact:false}).first().waitFor()
      await type.selectOption('Motherboard')
-     await page.getByLabel('Chipset',{exact:true}).fill('430TX')
+     const chipset=page.getByRole('combobox',{name:'Chipset',exact:true})
+     await chipset.selectOption(await chipset.locator('option').last().getAttribute('value'))
+     await page.getByLabel('New chipset',{exact:true}).fill('430TX')
      assert.equal(await page.getByLabel('Socket',{exact:true}).inputValue(),'Socket 7')
      const location=page.getByRole('combobox',{name:'Location',exact:true})
      let storedLocation
@@ -267,7 +285,37 @@ async function check(){
      await snapshot(page)
      await page.getByRole('button',{name:'Navigation menu'}).click()
      await click('Inventory')
+     const byType=page.getByLabel('Filter type')
+     await page.getByLabel('Filter collection').selectOption('PC')
+     await byType.selectOption('Motherboard')
+     await click('Grid view')
+     const cards=page.locator('.inventory-grid .item-card')
+     await page.getByRole('combobox',{name:'Form factor',exact:true}).selectOption('ATX')
+     assert.equal(await cards.count(),1)
+     assert.match(await cards.first().innerText(),new RegExp(atx.id))
+     await page.getByRole('combobox',{name:'Chipset',exact:true}).selectOption('HX')
+     assert.equal(await cards.count(),0)
+     await page.getByRole('combobox',{name:'Form factor',exact:true}).selectOption('AT')
+     assert.match(await cards.first().innerText(),new RegExp(at.id))
+     await byType.selectOption('Hard drive')
+     assert.equal(await page.getByRole('combobox',{name:'Chipset',exact:true}).count(),0)
+     await page.getByRole('combobox',{name:'Interface',exact:true}).selectOption('SCSI')
+     await fits()
+     await cards.first().click()
+     await page.getByRole('heading',{level:1}).waitFor()
+     await page.goBack()
+     await page.getByRole('combobox',{name:'Interface',exact:true}).waitFor()
+     assert.equal(await page.getByRole('combobox',{name:'Interface',exact:true}).inputValue(),'SCSI')
+     assert.match(await cards.first().innerText(),new RegExp(scsi.id))
+     await click('List view')
+     assert.equal(await page.locator('.list button').count(),1)
+     await click('Clear filters')
      await click('Create system')
+     for(const d of [...excluded,pc])assert.equal(await page.locator('.partrow').filter({hasText:d.id+' ·'}).count(),0)
+     await page.locator('.partrow').filter({hasText:atx.id+' ·'}).first().locator('input').check()
+     await page.getByRole('combobox',{name:'Collection',exact:true}).selectOption('Apple')
+     assert.equal(await page.locator('.partrow input:checked').count(),0)
+     await page.getByRole('combobox',{name:'Collection',exact:true}).selectOption('PC')
      await page.getByLabel('System name').fill('Build '+token)
      await fits()
      if(width===1280){

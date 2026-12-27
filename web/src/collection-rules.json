@@ -8,6 +8,10 @@
   "games": "Video games",
   "components": "Electronic components",
   "laptopCollections": ["PC", "Apple"],
+  "systemParts": [
+    "Motherboard", "CPU", "Memory", "Video card", "Sound card", "Network card",
+    "Drive", "Controller", "Power supply", "Floppy drive", "Hard drive", "Optical drive"
+  ],
   "computerTypes": [
     "Computer",
     "Laptop",
