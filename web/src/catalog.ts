@@ -1,6 +1,7 @@
 import {request} from './media'
 
 export type Profile={
+  reviewReason?:string; listedOn?:string
   title:string; manufacturer:string; model:string; partNumber:string; revision:string; serial:string
   condition:string; description:string; sources:string; quantity:number; specs:Record<string,string>
 }
@@ -27,6 +28,8 @@ export const attributes:Record<string,string[]>={
   'Power supply':['Form factor','Power (W)','Connectors','Input voltage'],
   Peripheral:['Interface','Connector','Power'],
   Console:['Region','Video output','Storage','Power supply'],
+  'Game controller':['Platform','Connection','Color','Ports','Included parts'],
+  'Console accessory':['Platform','Accessory type','Connector','Power supply','Color'],
   Game:['Platform','Region','Media','Language','Completeness'],
   IC:['Function','Package','Pins','Voltage','Date code'],
   Resistor:['Resistance','Tolerance','Power','Package'],
@@ -84,11 +87,13 @@ export function filterCatalog(items:Item[],term:string,group:string,type:string,
   const words=term.toLowerCase().trim().split(/\s+/)
   return items.filter(d=>{
     if(group&&d.collection!==group||type&&d.itemType!==type)return false
+    if(state==='Needs review'&&!d.details.reviewReason||state==='Listed for sale'&&!d.details.listedOn||
+       state==='Out of stock'&&d.details.quantity!==0)return false
     if(state==='Loose'&&d.parentId||state==='Installed'&&!d.parentId||
        state==='Assemblies'&&!items.some(i=>i.parentId===d.id))return false
     if(conditions.includes(state)&&(isComponent(d.collection)||d.details.condition!==state))return false
     if(!term.trim())return true
-    const text=[d.id,d.collection,d.itemType,d.notes,whereabouts(d,items),
+    const text=[d.id,d.collection,d.itemType,d.details.reviewReason&&'Needs review:',d.details.listedOn&&'Listed for sale',d.notes,whereabouts(d,items),
         ...Object.values(d.details).filter(x=>typeof x==='string'),...Object.entries(d.details.specs).flat()].join(' ').toLowerCase()
     return words.every(w=>text.includes(w))
   })

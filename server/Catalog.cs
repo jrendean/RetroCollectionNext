@@ -96,10 +96,33 @@ public sealed class Draft
     public string PhotoVersion() => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
         System.Text.Encoding.UTF8.GetBytes(Photos)));
 
-    public object Summary() => new {
-        id = $"RC-{Id:D4}", CreatedUtc, Collection, ItemType, Location, Notes,
-        InInventory, ModelId, Ownership, StatusDate, TrashedUtc, photoVersion = PhotoVersion(), version = Convert.ToHexString(Revision),
-        details = global::Details.Parse(Details), parentId = ParentId is int p ? Code(p) : null, Slot,
-        photos = PhotoFiles().Select(file => $"/api/photos/{RequestId:N}/{file}")
-    };
+    public (Details Details,string Notes) EditableFields()
+    {
+        var details=global::Details.Parse(Details);
+        var notes=Notes;
+        // Older OneNote imports stored the review reason on the first line.
+        // Project it for legacy backups. A normal edit persists the separate fields.
+        const string prefix="Needs review: ";
+        if(details.ReviewReason==null && notes.StartsWith(prefix,StringComparison.Ordinal) &&
+            details.Description.StartsWith("Imported from OneNote",StringComparison.Ordinal)){
+            var end=notes.IndexOf('\n');
+            var reason=notes[prefix.Length..(end<0?notes.Length:end)].Trim();
+            if(reason.Length is >0 and <=300 && !reason.Any(char.IsControl)){
+                details=details with { ReviewReason=reason };
+                notes=end<0?"":notes[end..].TrimStart('\r','\n');
+            }
+        }
+        return (details,notes);
+    }
+
+    public object Summary()
+    {
+        var (details,notes)=EditableFields();
+        return new {
+            id = $"RC-{Id:D4}", CreatedUtc, Collection, ItemType, Location, notes,
+            InInventory, ModelId, Ownership, StatusDate, TrashedUtc, photoVersion = PhotoVersion(), version = Convert.ToHexString(Revision),
+            details, parentId = ParentId is int p ? Code(p) : null, Slot,
+            photos = PhotoFiles().Select(file => $"/api/photos/{RequestId:N}/{file}")
+        };
+    }
 }

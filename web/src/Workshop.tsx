@@ -24,7 +24,7 @@ export function Build({items,cancel,done,initial}:{initial?:string;items:Item[];
  const [busy,wait]=useState(false)
  useDraft(!!(title||location||collection!==initialCollection||selected.length),busy)
  const [key]=useState(()=>crypto.randomUUID())
- const available=items.filter(d=>!d.parentId&&d.details.quantity===1)
+ const available=items.filter(d=>!d.parentId&&!d.details.listedOn&&d.details.quantity===1)
  const matches=filterCatalog(available,q,'','','')
  const included=items.filter(d=>ancestors(d,items).some(p=>selected.includes(p)))
  async function submit(){
@@ -92,9 +92,9 @@ export function Workshop({item,items,open,changed,readOnly=false}:Link&{item:Ite
  const [busy,wait]=useState(false)
  const parents=ancestors(item,items)
  const inside=(p:Item)=>ancestors(p,items).includes(item)||ancestors(p,items).some(x=>x.id===item.id)
- const free=items.filter(p=>!p.parentId&&p.id!==item.id&&p.details.quantity===1&&
+ const free=items.filter(p=>!p.parentId&&!p.details.listedOn&&p.id!==item.id&&p.details.quantity===1&&
    !parents.some(x=>x.id===p.id))
- const targets=items.filter(p=>p.id!==item.id&&!inside(p)&&p.details.quantity===1)
+ const targets=items.filter(p=>p.id!==item.id&&!inside(p)&&!p.details.listedOn&&p.details.quantity===1)
  const installed=items.filter(inside)
  const buildOrder=(d:Item):Item[]=>items.filter(x=>x.parentId===d.id).flatMap(y=>[y,...buildOrder(y)])
  function start(row:Item|undefined,attach:boolean){
@@ -154,15 +154,15 @@ export function Workshop({item,items,open,changed,readOnly=false}:Link&{item:Ite
   </>:<>
    {parents.length>0&&<div className="crumbs">{parents.reverse().map(p=><button className="text" key={p.id} onClick={()=>open(p)}>{nameOf(p)} ›</button>)}</div>}
    <div className="row spacing">
-    <button disabled={busy||item.details.quantity!==1} onClick={()=>start({...item,id:''},true)}><Plus/>Install part</button>
-    {item.parentId?<button disabled={busy} onClick={()=>start(item,false)}>Remove from parent</button>:
-      <button disabled={busy||item.details.quantity!==1} onClick={()=>start(item,true)}>Install in…</button>}
+    <button disabled={busy||!!item.details.listedOn||item.details.quantity!==1} onClick={()=>start({...item,id:''},true)}><Plus/>Install part</button>
+    {item.parentId?<button disabled={busy||!!item.details.listedOn} onClick={()=>start(item,false)}>Remove from parent</button>:
+      <button disabled={busy||!!item.details.listedOn||item.details.quantity!==1} onClick={()=>start(item,true)}>Install in…</button>}
    </div>
    {(!part?.id||self)&&moving}
    {buildOrder(item).map(child=><div key={child.id} className={child.parentId===item.id?'':'nested'}>
     <div className="partrow">
       <button className="partlink" disabled={busy} onClick={()=>open(child)}><span><Summary item={child}/></span></button>
-      <button className="removePart" disabled={busy} onClick={()=>start(child,false)}><Minus/>Remove</button>
+      <button className="removePart" disabled={busy||!!item.details.listedOn} onClick={()=>start(child,false)}><Minus/>Remove</button>
     </div>
     {part?.id===child.id&&moving}
    </div>)}

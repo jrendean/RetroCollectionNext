@@ -1,7 +1,7 @@
 import type {BrowseProps} from './navigation'
 import {useRef,useState} from 'react'
 import {BookOpen,RotateCcw,Trash2,ChevronRight,Plus,Link2} from 'lucide-react'
-import {active,ancestors,change,modelName,nameOf, type Item,type SharedModel} from './catalog'
+import {isComponent,active,ancestors,change,modelName,nameOf, type Item,type SharedModel} from './catalog'
 
 type Browse={items:Item[];open:(d:Item)=>void}
 
@@ -54,8 +54,24 @@ export function Records({items,open,models,library,add,filters,changeFilters}:Br
  </>
 }
 
-type Action='Sold'|'Loaned'|'Retired'|'Owned'|'Trash'|'Restore'
-const verbs={Sold:'Mark sold',Loaned:'Loan out',Retired:'Retire',Owned:'Return to inventory',Trash:'Move to trash',Restore:'Restore item'}
+export function Stock({item,busy,adjust}:{item:Item;busy:boolean;adjust:(quantity:number)=>void}){
+ const [amount,setAmount]=useState('1')
+ const n=Number(amount)
+ const total=item.details.quantity
+ const invalid=busy||!Number.isInteger(n)||n<1
+ return <section className="box stock-tools" aria-label="Component stock">
+  <div><h2>Component stock</h2><p>{total===0?'Out of stock':total+' on hand'}</p></div>
+  <div className="row">
+   <label>Units<input type="number" inputMode="numeric" min={1} max={1000000}
+     value={amount} disabled={busy} onChange={e=>setAmount(e.target.value)}/></label>
+   <button disabled={invalid||n>total} onClick={()=>adjust(total-n)}>Use stock</button>
+   <button className="primary" disabled={invalid||total+n>1000000} onClick={()=>adjust(total+n)}>Add stock</button>
+  </div>
+ </section>
+}
+
+type Action='List'|'Unlist'|'Sold'|'Loaned'|'Retired'|'Owned'|'Trash'|'Restore'
+const verbs={List:'List for sale',Unlist:'Remove listing',Sold:'Mark sold',Loaned:'Loan out',Retired:'Retire',Owned:'Return to inventory',Trash:'Move to trash',Restore:'Restore item'}
 export function ItemActions({item,models,items,open,finish,edit,busy,lock}:Browse&{
  item:Item;models:SharedModel[];finish:(d:Item,message:string)=>void;edit:()=>void;busy:boolean;lock:(value:boolean)=>void
 }){
@@ -70,6 +86,8 @@ export function ItemActions({item,models,items,open,finish,edit,busy,lock}:Brows
  const shared=models.find(m=>m.id===item.modelId)
  const common=items.filter(d=>d.modelId===item.modelId&&item.id!==d.id)
  const available=active(item)
+ const stock=isComponent(item.collection)
+ const listed=item.details.listedOn
  const trashed=!!item.trashedUtc
  const selling=action==='Sold'
  const prompt=(next:Action)=>{
@@ -103,11 +121,12 @@ export function ItemActions({item,models,items,open,finish,edit,busy,lock}:Brows
      {models.some(m=>m.itemType===item.itemType)&&<button onClick={edit}>Link existing model</button>}</>:<p>Independent copy</p>}
   </div>
   <div>
-   <h2>Catalog status</h2>
-   <p><b>{status(item)}</b> {trashed?'· '+date(item.trashedUtc!)+' · Previously '+item.ownership:item.statusDate?'· '+item.statusDate:''}</p>
+   <h2>{stock?'Record management':'Catalog status'}</h2>
+   {available&&stock?<p>Stock changes are recorded in History.</p>:listed&&!trashed?<p><b>Listed for sale</b> · {listed}</p>:<p><b>{status(item)}</b> {trashed?'· '+date(item.trashedUtc!)+' · Previously '+item.ownership:item.statusDate?'· '+item.statusDate:''}</p>}
    {parent?<><p>Installed parts follow their assembly. Remove this part first to change its status separately.</p>
      <button onClick={()=>open(parent)}>Open {parent.id}</button></>:<div className="row">
-     {available&&(['Sold','Loaned','Retired'] as const).map(state=>
+     {available&&!stock&&<button disabled={busy} onClick={()=>prompt(listed?'Unlist':'List')}>{listed?verbs.Unlist:verbs.List}</button>}
+     {available&&!stock&&(['Sold','Loaned','Retired'] as const).map(state=>
        <button key={state} disabled={busy} onClick={()=>prompt(state)}>{verbs[state]}</button>)}
      {!available&&!trashed&&<button disabled={busy} onClick={()=>prompt('Owned')}><RotateCcw/>{verbs.Owned}</button>}
      {trashed?<button className="primary" disabled={busy} onClick={()=>prompt('Restore')}><RotateCcw/>{verbs.Restore}</button>:
@@ -117,6 +136,7 @@ export function ItemActions({item,models,items,open,finish,edit,busy,lock}:Brows
    <dialog ref={dialog} className="export-dialog" aria-labelledby="state-title" onCancel={e=>{if(busy)e.preventDefault()}} onClose={()=>fail('')}>
     <h2 id="state-title">{verbs[action]}</h2>
     <p className="space">{item.id} · {nameOf(item)} {item.details.quantity>1&&' · All '+item.details.quantity+' units'}</p>
+    {action==='List'&&<p>This private listing keeps the item in inventory. Remove the listing before changing installed parts.</p>}
     {action==='Trash'&&<p>Recover this record, history and photos from Archive &amp; trash at any time.</p>}
     {action==='Restore'&&<p>Return to {item.ownership} with original photos and history.</p>}
     {parts.length>0&&<>
@@ -126,7 +146,7 @@ export function ItemActions({item,models,items,open,finish,edit,busy,lock}:Brows
        onChange={e=>review(e.target.checked)}/>Include every listed part. Detach parts first to keep them separate.</label>
     </>}
     <label className="space">Event date<input type="date" value={when} disabled={busy} onChange={e=>time(e.target.value)}/></label>
-    <label className="space">{selling?'Sale details (price, currency, buyer)':action==='Loaned'?'Borrower and return arrangements':'History note (optional)'}
+    <label className="space">{selling?'Sale details (price, currency, buyer)':action==='List'?'Listing details (price, marketplace, link)':action==='Loaned'?'Borrower and return arrangements':'History note (optional)'}
      <textarea maxLength={900} rows={3} value={note} disabled={busy} onChange={e=>describe(e.target.value)}/></label>
     {errors}
     <div className="row space"><button disabled={busy} onClick={()=>dialog.current?.close()}>Cancel</button>

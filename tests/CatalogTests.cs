@@ -56,6 +56,24 @@ public class CatalogTests
         Assert.Equal(valid,new Details{Quantity=value}.Valid());
 
     [Fact]
+    public void StockAndListingRules(){
+        var empty=new Details{Quantity=0};
+        Assert.True(empty.Valid("Electronic components"));
+        Assert.False(empty.Valid("PC"));
+        Assert.False((empty with {Quantity=-1}).Valid("Electronic components"));
+        Assert.False((empty with {ListedOn=new DateOnly(2005,4,1)}).Valid("Electronic components"));
+        Assert.False(new Details{ReviewReason="first\nsecond"}.Valid());
+        Assert.False(new Details{ReviewReason=new string('v',301)}.Valid());
+        var row=Row(2);
+        row.Notes="Needs review: Check count.\r\n\r\nOriginal note.";
+        row.Details=new Details{Description="Imported from OneNote (source)."}.Encode();
+        var (fields,notes)=row.EditableFields();
+        Assert.Equal("Check count.",fields.ReviewReason);
+        Assert.Equal("Original note.",notes);
+        Assert.StartsWith("Needs review:",row.Notes);
+    }
+
+    [Fact]
     public void PilotDataIsCompatible(){
         Assert.True(Details.Parse("{}").Valid());
         Assert.Empty(Row(1).PhotoFiles());

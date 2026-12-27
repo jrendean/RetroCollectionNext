@@ -22,7 +22,7 @@ public static class Lifecycle
 
     static async Task<IResult> Change(int id,Transition input,Catalog db,HttpRequest req)
     {
-        if(!States.Contains(input.Action)&&input.Action is not ("Trash" or "Restore") ||
+        if(!States.Contains(input.Action)&&input.Action is not ("Trash" or "Restore" or "List" or "Unlist") ||
            input.Note is {Length:>900} || input.Note?.Contains('\0')==true)
             return Results.BadRequest("Choose a catalog state and a note under 901 characters.");
         var date=input.Date??DateOnly.FromDateTime(DateTime.UtcNow);
@@ -43,6 +43,12 @@ public static class Lifecycle
         if(root.Ownership!="Owned" && input.Action is not ("Owned" or "Trash" or "Restore"))
             return Results.Conflict("Return this item to inventory before changing its status.");
 
+        var listing=input.Action is "List" or "Unlist";
+        if(CollectionRules.IsComponent(root.Collection) && input.Action is not ("Trash" or "Restore" or "Owned"))
+            return Results.BadRequest("Use stock adjustments for electronic components.");
+        if(listing && (Details.Parse(root.Details).ListedOn!=null)==(input.Action=="List"))
+            return Results.Conflict("Refresh the current listing before changing it.");
+
         var children=rows.ToLookup(i=>i.ParentId);
         var tree=new List<Draft>{root};
         for(int i=0;i<tree.Count;i++)tree.AddRange(children[tree[i].Id]);
@@ -51,16 +57,22 @@ public static class Lifecycle
               || revision!=Convert.ToHexString(d.Revision) || d.Ownership!=root.Ownership || d.TrashedUtc!=root.TrashedUtc))
             return Results.Conflict("Installed parts changed. Refresh and confirm the entire assembly first.");
 
+        if(input.Action=="List" && tree.Any(d=>CollectionRules.IsComponent(d.Collection)))
+            return Results.BadRequest("Remove electronic stock before listing this assembly.");
         var now=DateTime.UtcNow;
         var action=input.Action switch {
             "Trash"=>"Moved to trash", "Restore"=>"Restored from trash to "+root.Ownership,
+            "List"=>"Listed for sale", "Unlist"=>"Removed sale listing",
             "Owned"=>"Returned to inventory from "+root.Ownership, _=>input.Action
         };
         var note=string.IsNullOrWhiteSpace(input.Note)?"":" · "+input.Note.Trim();
         foreach(var item in tree){
+            var details=Details.Parse(item.Details);
+            if(listing||details.ListedOn!=null)
+                item.Details=(details with {ListedOn=input.Action=="List"?date:null}).Encode();
             if(input.Action=="Trash")item.TrashedUtc=now;
             else if(input.Action=="Restore")item.TrashedUtc=null;
-            else {item.Ownership=input.Action;item.StatusDate=date;}
+            else if(!listing){item.Ownership=input.Action;item.StatusDate=date;}
             var relation=item==root?"":$" with {Draft.Code(root.Id)}";
             Inventory.Log(db,item.Id,$"{action}{relation} on {date:yyyy-MM-dd}"+note);
         }
