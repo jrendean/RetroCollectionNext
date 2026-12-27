@@ -20,7 +20,7 @@ VS Code opens the whole tree. The sync task reads MSBuild’s file list for each
 
 Choose **Navigation menu → Export catalog → Download ZIP** while signed in as the owner or on the Aspire host using the loopback address. The download includes every saved item, draft, installation, movement, research run and schema version, plus all current originals in the private photo container, including unlinked files. It can include private notes, serial numbers and EXIF coordinates. Keep the unencrypted ZIP in protected storage. Avoid editing during a download. Retry if a photo changes or goes missing.
 
-Extract the ZIP and follow `README.txt`. Run the self-contained `restore.sql` in a new blank SQL Server or Azure SQL database with compatibility level 130 or higher. It restores the schema and rows in one transaction, retains IDs and relationships, and regenerates SQL rowversions. Compare counts against `catalog.json`. Copy the contents of `originals/` to a separate private `originals` container, preserving paths and MIME types in `photos.json`. Verify photos and installed parts before switching databases. Configure identity grants separately. The archive covers application data and excludes cloud configuration, credentials and deleted blob versions.
+Extract the ZIP and follow `README.txt`. Run the self-contained `restore.sql` in a new blank SQL Server or Azure SQL database with compatibility level 130 or higher. It restores the schema and rows in one transaction, retains IDs and relationships, and regenerates SQL rowversions. Compare counts against `catalog.json`. Copy the contents of `originals/` to a separate private container (`originals` for the regular Aspire trial, the matching owner container for Azure), preserving paths and MIME types in `photos.json`. Verify photos and installed parts before switching databases. Configure identity grants separately. The archive covers application data and excludes cloud configuration, credentials and deleted blob versions.
 
 ### Restore an Azure ZIP into a local Aspire sandbox
 
@@ -88,7 +88,7 @@ Editing and saving never invoke inference. On Add item or Edit details, open **R
 
 Live lookups run only in the owner-authenticated App Service. The remaining balance and the approval check both use the existing SQL ResearchRuns history. The API acquires the SQL transaction lock, validates the item revision, counts eligible rows for the current UTC date, and saves one reservation before contacting the model. The lock is released before the outbound call. Pending, completed and failed approvals count, including pre-inventory checks and items deleted later. Simulations and legacy attempts blocked before inference are excluded. Midnight UTC starts a new day without erasing history.
 
-Catalog photos remain in the private originals container. The SQL research history contains timestamps, mode, outcome and usage totals. No additional quota storage is needed. Viewing usage and requesting an estimate do not contact the model. The daily limit applies only to approved catalog lookups. Direct Azure use is billed independently.
+Catalog photos stay in the private container selected for the catalog. The SQL research history contains timestamps, mode, outcome and usage totals. No additional quota storage is needed. Viewing usage and requesting an estimate do not contact the model. The daily limit applies only to approved catalog lookups. Direct Azure use is billed independently.
 
 Aspire publishes disabled raw settings. The Bicep overlay configures the production account, deployment, optional search and 15 daily approvals. The normal CI release deploys code only. Preview infrastructure changes separately.
 
@@ -127,6 +127,10 @@ dotnet publish server -c Release -p:UseAppHost=false -o work/package-live
 The integration suite above uses port 7744 and disposable data. Each browser starts with a fresh context and checks direct catalog access. Keep the personal API on port 7443. Run verification from a separate checkout if the normal Aspire host is running. Check physical iOS capture separately.
 
 ## Azure release
+
+The hosted app accepts exactly one configured Microsoft Entra directory and owner. It validates both the tenant ID (`tid`) and the directory object ID (`oid`) at sign-in and on authenticated requests. The API uses the same pair for the SQL database and private Blob container. Each uses `rc-` plus the first 56 lowercase hex digits of SHA-256 over the two lowercase GUIDs without braces or internal dashes, joined with one hyphen. The name identifies a storage location. Access requires the validated owner session and managed identity grants. Aspire continues to use its existing local catalog and Azurite originals.
+
+For provisioning, set `Entra__Tenant` and `Entra__Owner` in the operator process. Run `dotnet run --no-launch-profile --project server -c Release --no-build -- catalog-name` after the Release build. Treat the result as private. Before moving a legacy site, back up and rehearse recovery, freeze writes, verify the private container copy including content types and hashes, and rename the existing database in place. Pin the App Service catalog connection to that name. Verify the free allowance, SQL grants and container-scoped Blob Data Contributor role, then release through protected main. Retire the account-wide blob role. During rollback, keep writes frozen and reconcile any new originals before switching back.
 
 The signed-in Windows operator is the sole catalog owner and Azure SQL Entra administrator. Deployment needs resource creation, role-assignment and single-tenant app registration rights. The Azure CLI, Aspire CLI and Bicep must be available. The private local CLI can be added to the current process path if needed.
 

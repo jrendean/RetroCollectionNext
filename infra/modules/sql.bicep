@@ -2,6 +2,7 @@
 param location string
 param owner string
 param ownerName string
+param catalogName string
 param subnet string
 
 resource sql 'Microsoft.Sql/servers@2023-08-01' = {
@@ -34,7 +35,7 @@ resource service 'Microsoft.Sql/servers/virtualNetworkRules@2023-08-01' = {
 }
 
 resource Catalog 'Microsoft.Sql/servers/databases@2023-08-01' = {
-  name: 'RetroCollectionNext'
+  name: catalogName
   location: location
   properties: {
     maxSizeBytes: json('34359738368')

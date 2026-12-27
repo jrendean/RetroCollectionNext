@@ -22,7 +22,8 @@ const locked=host.replace(/login: .*\.name/,'login: ownerName')
  .replace(/sid: .*\.properties.principalId/,'sid: owner')
 
 // Only a *new* cloud catalog qualifies. Pause instead of buying extra serverless compute.
-const data=db.replace(/  properties: \{[^]*?(?=  parent: sql)/,`  properties: {
+const data=db.replace("  name: 'RetroCollectionNext'",'  name: catalogName')
+ .replace(/  properties: \{[^]*?(?=  parent: sql)/,`  properties: {
     maxSizeBytes: json('34359738368')
     requestedBackupStorageRedundancy: 'Local'
     useFreeLimit: true
@@ -37,12 +38,14 @@ const data=db.replace(/  properties: \{[^]*?(?=  parent: sql)/,`  properties: {
     capacity: 2
   }
 `)
+assert.match(data,/  name: catalogName/)
 assert.match(data,/useFreeLimit: true/)
 assert.match(data,/freeLimitExhaustionBehavior: 'AutoPause'/)
 assert.doesNotMatch(locked+data,/BillOverUsage|db_owner|firewallRules|sqlServerAdminManagedIdentity/)
 write('sql',`param location string
 param owner string
 param ownerName string
+param catalogName string
 param subnet string
 
 ${locked}
@@ -74,7 +77,24 @@ const base=roles.slice(0,roles.indexOf(grants[0])).replace(/@description\([^\n]+
 // A deterministic assignment name allows Azure to preview the role before creating the identity.
 const deterministic=blob.replace('guid(storage.id, principalId,',"guid(storage.id, 'catalog-capture',")
 assert.match(deterministic,/guid\(storage.id, 'catalog-capture'/)
-write('blob-role',base+deterministic+'\n')
+const scoped=deterministic.replace('guid(storage.id,','guid(owned.id,').replace('scope: storage','scope: owned')
+assert.match(scoped,/scope: owned/)
+write('blob-role',base+`param catalogName string
+
+resource blobs 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' existing = {
+  parent: storage
+  name: 'default'
+}
+
+resource owned 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobs
+  name: catalogName
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
+`+scoped+'\n')
 write('identity',moduleText('capture-identity'))
 // Map exactly the Aspire project's service references and owner parameters to the built-in Linux runtime.
 const entries=Array.from(service.matchAll(/name: '([\w_]+)'\s+value: (.+)/g),m=>[m[1],m[2]])
@@ -98,7 +118,8 @@ const emitted=Object.entries(fields).map(([name,expression])=>{
   }
   if(name.endsWith('Catalog')){
      assert.match(source[1],/Database=RetroCollectionNext/i)
-     expression=source[1].replace(/\$\{[^}]+\}/,'${sql.outputs.fqdn}').replace(/Active Directory Default/i,'Active Directory Managed Identity')
+     expression=source[1].replace(/Database=RetroCollectionNext/i,'Database=${catalogName}')
+       .replace(/\$\{sql_[^}]+\}/,'${sql.outputs.fqdn}').replace(/Active Directory Default/i,'Active Directory Managed Identity')
   }
   return `  { name: '${name}', value: ${expression} }`
 })

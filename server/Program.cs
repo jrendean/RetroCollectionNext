@@ -2,12 +2,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Data.SqlClient;
 using Microsoft.AspNetCore.Http.Features;
 
-if(args is ["upgrade-catalog",var sqlHost]){
-    await Provision.Apply(sqlHost,null);
-    return;
-}
-if(args is ["init-catalog",var endpoint,var principal]){
-    await Provision.Apply(endpoint,Guid.Parse(principal));
+if(args is ["catalog-name"] or ["upgrade-catalog",_] or ["init-catalog",_,_]){
+    var config=new ConfigurationBuilder().AddEnvironmentVariables().Build();
+    var selected=OwnerCatalog.Configured(config);
+    if(args[0]=="catalog-name")Console.WriteLine(selected.Name);
+    else await Provision.Apply(args[1],args.Length==3?Guid.Parse(args[2]):null,selected.Name);
     return;
 }
 await using var app = await Program.Create(WebApplication.CreateBuilder(args));
@@ -20,11 +19,12 @@ public partial class Program
         var local=Access.IsLocalTrial(builder);
         var sandbox=local ? builder.Configuration["LocalSandbox"]??"" : "";
         var certificate=Access.Listen(builder,local) as System.Security.Cryptography.X509Certificates.X509Certificate2;
-        var storage=new PhotoStore(builder.Configuration.GetConnectionString("photos")
-            ?? throw new InvalidOperationException("Start the photo service through Aspire."),local,builder.Configuration,sandbox);
+        var photos=builder.Configuration.GetConnectionString("photos")
+            ?? throw new InvalidOperationException("Start the photo service through Aspire.");
+        var trial=local?new PhotoStore(photos,true,builder.Configuration,sandbox):null;
         var sql = new SqlConnectionStringBuilder(builder.Configuration.GetConnectionString("Catalog")
             ?? throw new InvalidOperationException("Start through the Aspire host."));
-        if(sandbox.Length>0)CatalogImport.Configure(sandbox,builder.Configuration,sql,storage);
+        if(sandbox.Length>0)CatalogImport.Configure(sandbox,builder.Configuration,sql,trial!);
         if(!local){
             if(!sql.DataSource.Split(',')[0].EndsWith(".database.windows.net",StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Azure SQL endpoint required.");
@@ -39,8 +39,24 @@ public partial class Program
             sql.ConnectRetryInterval=5;
         }
         builder.Services.AddHttpContextAccessor();
-        builder.Services.AddDbContext<Catalog>(options=>options.UseSqlServer(sql.ConnectionString));
-        builder.Services.AddSingleton(storage);
+        if(local){
+            builder.Services.AddDbContext<Catalog>(options=>options.UseSqlServer(sql.ConnectionString));
+            builder.Services.AddSingleton(trial!);
+        }else{
+            // The configured owner is pinned at startup. Only the validated session
+            // supplies each request's SQL database and private photo container.
+            var owner=OwnerCatalog.Configured(builder.Configuration);
+            var template=sql.ConnectionString;
+            var photoService=PhotoStore.Cloud(photos,builder.Configuration);
+            builder.Services.AddScoped(sp=>{
+                var principal=sp.GetRequiredService<IHttpContextAccessor>().HttpContext?.User;
+                return OwnerCatalog.Authorize(principal,owner)
+                    ?? throw new UnauthorizedAccessException("Catalog owner required.");
+            });
+            builder.Services.AddDbContext<Catalog>((sp,opt)=>
+                opt.UseSqlServer(sp.GetRequiredService<OwnerCatalog>().Connection(template)));
+            builder.Services.AddScoped(sp=>new PhotoStore(photoService,sp.GetRequiredService<OwnerCatalog>()));
+        }
         builder.Services.AddSingleton(new ResearchProvider(builder.Configuration,local));
         builder.Services.AddSingleton<Research>();
         builder.Services.AddHttpClient("research",c=>{
@@ -56,12 +72,19 @@ public partial class Program
         builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics",LogLevel.Warning);
         var app=builder.Build();
         if(certificate!=null)app.Lifetime.ApplicationStopped.Register(certificate.Dispose);
-        using(var scope=app.Services.CreateScope()){
+        if(local){
+            using var scope=app.Services.CreateScope();
             var db=scope.ServiceProvider.GetRequiredService<Catalog>();
-            if(local)await db.Initialize();
-            else if(await db.Database.SqlQueryRaw<int>("SELECT Version AS [Value] FROM dbo.CatalogVersions WHERE Version=1").SingleAsync()!=1)
+            await db.Initialize();
+            await trial!.Initialize(db,sandbox.Length==0);
+        }else{
+            // Startup may verify the pinned store, but must never provision a cloud catalog.
+            var configured=OwnerCatalog.Configured(builder.Configuration);
+            await using var db=new Catalog(new DbContextOptionsBuilder<Catalog>()
+                .UseSqlServer(configured.Connection(sql.ConnectionString)).Options);
+            if(await db.Database.SqlQueryRaw<int>("SELECT Version AS [Value] FROM dbo.CatalogVersions WHERE Version=1").SingleAsync()!=1)
                 throw new InvalidOperationException("Apply the catalog schema before the app starts.");
-            await storage.Initialize(db,local && sandbox.Length==0);
+            await new PhotoStore(PhotoStore.Cloud(photos,builder.Configuration),configured).CheckPrivate();
         }
         app.Use(async(ctx,next)=>{
             try{await next();}
@@ -77,22 +100,22 @@ public partial class Program
         SharedModel.Map(app);
         Lifecycle.Map(app);
         app.Services.GetRequiredService<Research>().Map(app);
-        if(sandbox.Length>0)CatalogImport.Map(app,storage,sandbox);
+        if(sandbox.Length>0)CatalogImport.Map(app,trial!,sandbox);
         app.MapGet("/api/access",(HttpContext ctx)=>new {local,canExport=CatalogExport.Allowed(ctx,local),sandbox});
-        app.MapGet("/api/export",(HttpContext ctx,Catalog db)=>CatalogExport.Download(ctx,db,storage,local));
+        app.MapGet("/api/export",(HttpContext ctx,Catalog db,PhotoStore storage)=>CatalogExport.Download(ctx,db,storage,local));
         app.MapGet("/api/items",async (Catalog db)=>{
             var results=await db.Drafts.AsNoTracking().OrderByDescending(x=>x.Id).ToListAsync();
             return results.Select(x=>x.Summary());
         });
-        app.MapPost("/api/items",(HttpRequest req,Catalog db)=>Capture.Save(req,db,storage));
+        app.MapPost("/api/items",(HttpRequest req,Catalog db,PhotoStore storage)=>Capture.Save(req,db,storage));
         // Preserve the camera trial API for already open devices.
         app.MapGet("/api/drafts",async (Catalog db,bool inventory=false,bool all=false)=>{
             var items=await db.Drafts.AsNoTracking().Where(d=>all||d.InInventory==inventory)
                 .OrderByDescending(d=>d.Id).ToListAsync();
             return items.Select(d=>d.Summary());
         });
-        app.MapPost("/api/drafts",(HttpRequest req,Catalog db)=>Capture.Save(req,db,storage));
-        app.MapPut("/api/items/RC-{id:int}/photos",(int id,HttpRequest req,Catalog db)=>Capture.EditPhotos(id,req,db,storage));
+        app.MapPost("/api/drafts",(HttpRequest req,Catalog db,PhotoStore storage)=>Capture.Save(req,db,storage));
+        app.MapPut("/api/items/RC-{id:int}/photos",(int id,HttpRequest req,Catalog db,PhotoStore storage)=>Capture.EditPhotos(id,req,db,storage));
         app.MapPost("/api/items/RC-{id:int}/inventory",async (int id,Catalog db,HttpContext context)=>{
             var item=await db.Drafts.SingleOrDefaultAsync(d=>d.Id==id);
             if (item==null) return Results.NotFound();
@@ -104,7 +127,7 @@ public partial class Program
             catch (DbUpdateConcurrencyException) {return Results.Conflict("The item changed. Refresh before adding it to inventory.");}
             return Results.Ok(item.Summary());
         });
-        app.MapGet("/api/photos/{id:guid}/{file}",async (Guid id,string file,Catalog db)=>{
+        app.MapGet("/api/photos/{id:guid}/{file}",async (Guid id,string file,Catalog db,PhotoStore storage)=>{
             var photos=await db.Drafts.IgnoreQueryFilters().Where(d=>d.RequestId==id).Select(d=>d.Photos).SingleOrDefaultAsync();
             if(photos==null||!photos.Split(',').Contains(file)||!Capture.Formats.TryGetValue(Path.GetExtension(file),out var mime))
                 return Results.NotFound();
