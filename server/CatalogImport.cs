@@ -105,7 +105,8 @@ public static class CatalogImport
                 item.CreatedBy is null or {Length:<=128} && item.ModifiedBy is null or {Length:<=128} &&
                 item.CreatedUtc!=default && item.Collection!=null && item.ItemType!=null && item.Location!=null &&
                 item.Notes!=null && item.Photos is {Length:<=500} && item.Slot is null or {Length:<=64} &&
-                item.Details!=null && Details.Parse(item.Details) is { Specs:not null } details && details.Valid());
+                item.Details!=null && Details.Parse(item.Details) is { Specs:not null } details && details.Valid(item.Collection) &&
+                (details.ListedOn==null||item.Ownership=="Owned"));
             Check(Lifecycle.States.Contains(item.Ownership) &&
                 (item.ModelId==null || models.TryGetValue(item.ModelId.Value,out var shared) &&
                     SharedModel.Matches(shared,item.ItemType,Details.Parse(item.Details))));
@@ -116,7 +117,8 @@ public static class CatalogImport
         var byId=data.Drafts.ToDictionary(i=>i.Id);
         foreach(var item in data.Drafts.Where(i=>i.ParentId!=null)){
             Check(byId.TryGetValue(item.ParentId!.Value,out var host)&&host.Ownership==item.Ownership &&
-                host.TrashedUtc==item.TrashedUtc);
+                host.TrashedUtc==item.TrashedUtc && Details.Parse(host.Details).ListedOn==Details.Parse(item.Details).ListedOn &&
+                Details.Parse(host.Details).Quantity==1 && Details.Parse(item.Details).Quantity==1);
         }
         // Reject cycles without recursively walking an untrusted tree.
         var complete=new HashSet<int>();

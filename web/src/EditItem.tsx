@@ -151,7 +151,7 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
    if(!collection.trim()||form.itemType==='Other'||!fitsCollection(itemType,collection)){
      fail('Choose a collection that matches this item type.');return
    }
-   const details={...d,specs,condition:electronics?conditions[0]:d.condition}
+   const details={...d,specs,reviewReason:d.reviewReason===undefined?undefined:d.reviewReason.trim()||'Needs review',condition:electronics?conditions[0]:d.condition}
    if(different&&!approved){fail('Review the shared specifications and confirm the update.');return}
    const shared={id:common?.id??null,version:common?.version,expectedCopies:common?.copies,updateCopies:!!publishing&&approved}
    const acceptedRuns=[...new Set([...assisted.current].filter(([key,{value}])=>
@@ -225,7 +225,7 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
          change={manufacturer=>patch({manufacturer})}/>:<label key={k}>{label}<input maxLength={({title:150,manufacturer:90,model:120,partNumber:120,revision:64,serial:128})[k as keyof typeof textFields]}
         value={d[k as keyof typeof textFields]} onChange={e=>patch({[k]:e.target.value})}/></label>)}
      {!electronics&&<label>Condition<select value={d.condition} onChange={e=>patch({condition:e.target.value})}>{conditions.map(c=><option key={c}>{c}</option>)}</select></label>}
-     <label>Quantity<input type="number" min={1} max={1000000} required value={d.quantity||''} onChange={e=>patch({quantity:Number(e.target.value)})}/></label>
+     <label>Quantity<input type="number" min={electronics?0:1} max={1000000} required value={Number.isNaN(d.quantity)?'':d.quantity} onChange={e=>patch({quantity:e.target.valueAsNumber})}/></label>
     </div>
     {!item.parentId&&<Choice label="Location" value={form.location} maxLength={100} empty="Optional"
       values={choices(items.map(x=>x.location))} change={location=>edit({...form,location})}/>}
@@ -247,6 +247,10 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
     </section>
     <label>Description<textarea rows={3} maxLength={3000} value={d.description} placeholder="Model features, distinguishing details" onChange={e=>patch({description:e.target.value})}/></label>
     <label>References · one HTTPS link per line<textarea rows={2} maxLength={4000} value={d.sources} onChange={e=>patch({sources:e.target.value})}/></label>
+    <label className="confirm-model"><input type="checkbox" checked={d.reviewReason!==undefined}
+      onChange={e=>patch({reviewReason:e.target.checked?'':undefined})}/>Needs review</label>
+    {d.reviewReason!==undefined&&<label>What needs review?<input value={d.reviewReason} maxLength={300}
+      placeholder="Optional reason" onChange={e=>patch({reviewReason:e.target.value})}/></label>}
     <label>Private notes<textarea rows={3} maxLength={1200} value={form.notes} onChange={e=>edit({...form,notes:e.target.value})}/></label>
    </div></fieldset>
    {error&&<p role="alert">{error}</p>}

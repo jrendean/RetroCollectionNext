@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Layers,Boxes,Menu,Search,Plus,Camera,ChevronRight,ArrowLeft,Trash2,LogOut,MapPin,RefreshCw,Package,ArrowRight,X,Library,Download,Upload} from 'lucide-react'
-import {ItemActions,Records} from './Records'
+import {ItemActions,Records,Stock} from './Records'
 import {ImportBackup} from './ImportBackup'
 import {request} from './media'
 import {active,type SharedModel,type Item,isComponent,change,endpoint,nameOf,whereabouts} from './catalog'
@@ -120,6 +120,15 @@ function App(){
  function update(d:Item){
    setItems(previous=>[d,...previous.filter(x=>x.id!==d.id)].sort((a,b)=>b.id.localeCompare(a.id,undefined,{numeric:true})))
  }
+ async function revise(row:Item,patch:Partial<Item['details']>,message:string){
+   if(busy)return
+   const {collection,itemType,location,notes,details}=row
+   setBusy(true);report('');notify('')
+   try{
+     const saved=await change<Item>(row,'',{collection,itemType,location,notes,details:{...details,...patch}},'PUT')
+     update(saved);notify(message)
+   }catch(e){fail(e)}finally{setBusy(false)}
+ }
  function commit(d:Item,msg:string,photo?:number){
    update(d)
    if(screen==='edit'||screen==='photos')navigation.back(msg,photo)
@@ -200,7 +209,7 @@ function App(){
   {notice&&<p role="status" className="notice">{notice}</p>}
   {screen==='loading'&&!error&&<p>Connecting to your catalog…</p>}
   {(screen==='archive'||screen==='models')&&<Records key={screen} {...browsing} items={allRows} models={models} open={props.open} library={screen==='models'} add={copy}/>}
-  {screen==='home'&&<Collections {...props}/>}
+  {screen==='home'&&<Collections {...props} review={()=>{view('');setBrowse({...emptyFilters,status:'Needs review'})}}/>}
   {screen==='inventory'&&<InventoryList {...props} {...browsing} term={term} group={group} clear={()=>search('')} view={g=>view(g,false)}
     refresh={()=>void refresh()} build={build}/>}
   {screen==='build'&&<Build key={sequence} items={items} initial={group} done={d=>{commit(d,'System created');void refresh()}} cancel={back}/>}
@@ -229,6 +238,12 @@ function App(){
       <small>{[record.collection,record.itemType,record.id].filter(Boolean).join(' · ')}</small>
       <h1>{nameOf(record)}</h1>
       <div className="row">{!isComponent(record.collection)&&<span className="flag">{record.details.condition}</span>}<small>Qty {record.details.quantity}</small></div>
+      {record.details.reviewReason&&<div className="review-panel">
+        <strong>Needs review</strong>
+        {record.details.reviewReason!=='Needs review'&&<p>{record.details.reviewReason}</p>}
+        {editable&&<button disabled={busy} onClick={()=>void revise(record,{reviewReason:undefined},'Marked reviewed')}>Mark reviewed</button>}
+      </div>}
+      {record.details.listedOn&&<p className="flag">Listed for sale · {record.details.listedOn}</p>}
       {whereabouts(record,items)&&<p><MapPin/>{whereabouts(record,items)}</p>}
       {editable&&<button className="primary" onClick={()=>go('edit')}>Edit details</button>}
           <dl>{Object.entries({Manufacturer:record.details.manufacturer,Model:record.details.model,'Part number':record.details.partNumber,
@@ -243,6 +258,9 @@ function App(){
 
      </section>
     </div>
+    {editable&&isComponent(record.collection)&&!record.parentId&&!items.some(i=>i.parentId===record.id)&&
+      <Stock key={'stock'+record.id+record.version} item={record} busy={busy}
+        adjust={quantity=>void revise(record,{quantity},'Stock updated')}/>}
     <ItemActions key={'actions'+record.id+record.version} item={record} models={models} items={allRows} open={props.open}
       busy={busy} lock={setBusy} edit={()=>go('edit')}
       finish={(d,msg)=>{update(d);display('detail',msg);void refresh()}}/>

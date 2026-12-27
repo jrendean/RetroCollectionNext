@@ -82,7 +82,8 @@ public sealed class SharedModel
         foreach(var copy in copies){
             var physical=Details.Parse(copy.Details);
             copy.Details=(shared with { Title=physical.Title, Serial=physical.Serial,
-                Condition=physical.Condition, Quantity=physical.Quantity }).Encode();
+                Condition=physical.Condition, Quantity=physical.Quantity,
+                ListedOn=physical.ListedOn, ReviewReason=physical.ReviewReason }).Encode();
             Inventory.Log(db,copy.Id,"Updated shared model "+input.Model+" from "+Draft.Code(row.Id)+".");
         }
         return null;

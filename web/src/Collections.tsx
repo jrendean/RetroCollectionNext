@@ -20,7 +20,7 @@ export function ItemCard({item,open}:{item:Item;open:(d:Item)=>void}){
    <div className={'item-image color-'+collections.indexOf(item.collection)}>
     {src&&!failed?<img src={src} alt="" loading="lazy" onError={()=>fail(true)}/>:failed?<ImageOff/>:<Artwork name={item.collection}/>}
    </div>
-   <span className="caption"><b>{label}</b><small>{item.id} · {item.itemType||item.collection}</small></span>
+   <span className="caption"><b>{label}</b><small>{item.id} · {item.itemType||item.collection}{isComponent(item.collection)&&' · Qty '+item.details.quantity}</small></span>
  </button>
 }
 
@@ -59,14 +59,18 @@ function Shelf({group,items,view,open,add}:Show&{group:string}){
  </section>
 }
 
-export function Collections(props:Show){
+export function Collections(props:Show&{review:()=>void}){
  const {items,view,add}=props
  const sections=groupsOf(items).map(name=>({name,items:items.filter(i=>i.collection.toLowerCase()===name.toLowerCase())}))
+ const pending=items.filter(i=>i.details.reviewReason).length
  const empty=sections.filter(g=>!g.items.length)
  return <>
   <div className="page-title">
     <div><h1>My collections</h1><p>{sections.length} collections <span>·</span> {count(items.length)}</p></div>
-    <button className="link" onClick={()=>view('')}>View inventory <ChevronRight/></button>
+    <div className="row">
+     {pending>0&&<button className="secondary" onClick={props.review}>Needs review ({pending})</button>}
+     <button className="link" onClick={()=>view('')}>View inventory <ChevronRight/></button>
+    </div>
   </div>
   {sections.filter(g=>g.items.length).map(g=><Shelf key={g.name} {...props} group={g.name} items={g.items}/>)}
   {empty.length>0&&<>
@@ -98,7 +102,7 @@ export function InventoryList({items,open,add,view,group,term,clear,refresh,buil
   <div className="page-title">
     <div><h1>{group||'Inventory'}</h1><p role="status">{count(found.length)}{hasFilter?' matching your filters':''}</p></div>
     <div className="row">
-      {fitsCollection('Computer',group)&&<button className="secondary" disabled={!items.some(d=>!d.parentId&&d.details.quantity===1)} onClick={build}><Boxes/>Create system</button>}
+      {fitsCollection('Computer',group)&&<button className="secondary" disabled={!items.some(d=>!d.parentId&&!d.details.listedOn&&d.details.quantity===1)} onClick={build}><Boxes/>Create system</button>}
       <button className="icon" aria-label="Refresh inventory" onClick={refresh}><RefreshCw/></button>
       <button className="icon" aria-label="Export matching items" title="Export JSON" disabled={!found.length} onClick={()=>download(found)}><Download/></button>
     </div>
@@ -109,7 +113,8 @@ export function InventoryList({items,open,add,view,group,term,clear,refresh,buil
     <select aria-label="Filter type" value={type} onChange={e=>kind(e.target.value)}>
       <option value="">All types</option>{options(items.filter(d=>!group||d.collection.toLowerCase()===group.toLowerCase()).map(d=>d.itemType))}</select>
     <select aria-label="Filter status" value={state} onChange={e=>filter(e.target.value)}>
-      <option value="">All statuses</option>{options(['Loose','Installed','Assemblies',...(isComponent(group)?[]:conditions)])}</select>
+      <option value="">All statuses</option>{options(['Needs review',...(!isComponent(group)?['Listed for sale']:[]),...(!group||isComponent(group)?['Out of stock']:[]),
+        'Loose','Installed','Assemblies',...(isComponent(group)?[]:conditions)])}</select>
     {hasFilter&&<button onClick={()=>{kind('');filter('');clear()}}>Clear filters</button>}
   </div>
   {!found.length?<div className="nothing sheet">
@@ -121,7 +126,10 @@ export function InventoryList({items,open,add,view,group,term,clear,refresh,buil
       {d.photos[0]?<img loading="lazy" src={d.photos[0]} alt=""/>:<span className="missing"><Artwork name={d.collection}/></span>}
       <span><b>{nameOf(d)} · {d.id}</b>
         <small>{[d.collection,d.itemType,!isComponent(d.collection)&&d.details.condition,whereabouts(d,items)].filter(Boolean).join(' · ')}</small>
-        <small>{countPhotos(d)}{d.details.quantity>1?' · Qty '+d.details.quantity:''}{d.notes&&' · '+d.notes.slice(0,55)}</small>
+        {(d.details.reviewReason||d.details.listedOn)&&<small className="item-flags">
+          {d.details.reviewReason&&<strong>Needs review</strong>}{d.details.listedOn&&<strong>Listed for sale</strong>}
+        </small>}
+        <small>{countPhotos(d)}{d.details.quantity!==1||isComponent(d.collection)?' · Qty '+d.details.quantity:''}{d.notes&&' · '+d.notes.slice(0,55)}</small>
       </span><ChevronRight/>
     </button>)}
   </section>}

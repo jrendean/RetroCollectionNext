@@ -30,6 +30,8 @@
   "gameTypes": [
     "Console",
     "Game",
+    "Game controller",
+    "Console accessory",
     "Game console",
     "Game cartridge",
     "Game disc"

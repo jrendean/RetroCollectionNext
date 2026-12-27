@@ -33,7 +33,7 @@ public static class Capture
         } catch (System.Text.Json.JsonException) {
             return Results.BadRequest("Invalid item details.");
         }
-        if(details==null||!details.Valid())return Results.BadRequest("Check the item fields, quantities and HTTPS references.");
+        if(details==null||details.ListedOn!=null||!details.Valid(form["collection"].ToString()))return Results.BadRequest("Check the item fields, quantities and HTTPS references.");
         var draft = new Draft {
             InInventory=true, Details=details.Encode(),
             RequestId=key, Collection=form["collection"].ToString().Trim(),

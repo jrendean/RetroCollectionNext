@@ -67,15 +67,19 @@ public static class Inventory
         if(!Fresh(req,row))return Stale();
         if(!Text(input.Collection,60)||string.IsNullOrWhiteSpace(input.Collection)||
             !Text(input.ItemType,80)||!Text(input.Location,100)||!Text(input.Notes,1200)||
-            input.Details==null||!input.Details.Valid())
+            input.Details==null||!input.Details.Valid(input.Collection))
             return Results.BadRequest("Check the item fields, quantities and HTTPS references.");
         if(!CollectionRules.Compatible(input.Collection,input.ItemType))
             return Results.BadRequest(CollectionRules.Mismatch);
         if(row.ParentId!=null && input.Location.Trim()!=row.Location)
             return Results.BadRequest("Remove the part before moving it to storage.");
-        if(input.Details.Quantity>1 && (row.ParentId!=null||await db.Drafts.AnyAsync(d=>d.ParentId==id)))
+        if(input.Details.Quantity!=1 && (row.ParentId!=null||await db.Drafts.AnyAsync(d=>d.ParentId==id)))
             return Results.BadRequest("Track installed components and assemblies individually.");
-        var old=Details.Parse(row.Details);
+        var old=row.EditableFields().Details;
+        if(input.Details.ListedOn!=old.ListedOn)
+            return Results.BadRequest("Change the listing through catalog status.");
+        if(old.ReviewReason!=input.Details.ReviewReason)
+            Log(db,id,input.Details.ReviewReason==null?"Marked reviewed.":"Flagged for review.");
         var location=row.Location;
         row.Collection=input.Collection.Trim();
         row.ItemType=input.ItemType.Trim();
@@ -101,7 +105,11 @@ public static class Inventory
     public static string? CheckMove(Draft part,Draft? parent,string slot,IReadOnlyDictionary<int,Draft> items)
     {
         if(!part.InInventory || parent is {InInventory:false})return "Only inventory items can be installed or removed.";
-        if(Details.Parse(part.Details).Quantity!=1 || parent!=null&&Details.Parse(parent.Details).Quantity!=1)
+        var partInfo=Details.Parse(part.Details);
+        var hostInfo=parent==null?null:Details.Parse(parent.Details);
+        if(partInfo.ListedOn!=null || hostInfo?.ListedOn!=null)
+            return "Remove the listing before changing installed parts.";
+        if(partInfo.Quantity!=1 || hostInfo is { Quantity:not 1 })
             return "Track a single physical item before installation.";
         if(parent==null)return part.ParentId==null?"This part is already loose.":null;
         if(part.ParentId!=null)return "Remove this part first.";
@@ -163,7 +171,7 @@ public static class Inventory
         if(prior!=null)return Results.Ok(prior.Summary());
         foreach(var (code,version) in build.Components){
             if(!rows.TryGetValue(code,out var part)||!part.InInventory||part.ParentId!=null||
-                Convert.ToHexString(part.Revision)!=version||Details.Parse(part.Details).Quantity!=1)
+                Convert.ToHexString(part.Revision)!=version||Details.Parse(part.Details) is not {Quantity:1,ListedOn:null})
                 return Results.Conflict("A selected part changed. Refresh available parts.");
         }
         var host=new Draft { RequestId=build.Key,InInventory=true,Location=build.Location.Trim(),
