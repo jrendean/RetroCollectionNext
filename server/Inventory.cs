@@ -75,6 +75,17 @@ public static class Inventory
             return Results.BadRequest("Remove the part before moving it to storage.");
         if(input.Details.Quantity!=1 && (row.ParentId!=null||await db.Drafts.AnyAsync(d=>d.ParentId==id)))
             return Results.BadRequest("Track installed components and assemblies individually.");
+        // A type correction can introduce a second board without moving a part.
+        var newType=input.ItemType.Trim();
+        bool checkAssembly=(!IsBoard(row.ItemType)&&IsBoard(newType))||(!IsSystem(row.ItemType)&&IsSystem(newType));
+        await using var tx=checkAssembly?await db.Database.BeginTransactionAsync():null;
+        if(checkAssembly){
+            var rows=await db.Drafts.FromSqlRaw("SELECT * FROM dbo.Drafts WITH (UPDLOCK,HOLDLOCK) WHERE InInventory=1")
+                .ToDictionaryAsync(d=>d.Id);
+            if(!rows.ContainsKey(id))return Stale();
+            row.ItemType=newType;
+            if(CheckSystem(row,null,rows) is string problem)return Results.Conflict(problem);
+        }
         var old=row.EditableFields().Details;
         if(input.Details.ListedOn!=old.ListedOn)
             return Results.BadRequest("Change the listing through catalog status.");
@@ -82,7 +93,7 @@ public static class Inventory
             Log(db,id,input.Details.ReviewReason==null?"Marked reviewed.":"Flagged for review.");
         var location=row.Location;
         row.Collection=input.Collection.Trim();
-        row.ItemType=input.ItemType.Trim();
+        row.ItemType=newType;
         row.Location=input.Location.Trim();
         row.Notes=input.Notes.Trim();
         if(await SharedModel.Apply(db,row,input.Shared,input.Details) is IResult issue)return issue;
@@ -96,7 +107,38 @@ public static class Inventory
         if(input.AcceptedRuns is {Length:>40})return Results.BadRequest("Check research references.");
         await Research.Link(db,row,input.AcceptedRuns);
         Log(db,id,"Updated catalog details.");
-        return await Commit(db,row);
+        var result=await Commit(db,row);
+        if(tx!=null&&result is IStatusCodeHttpResult { StatusCode:200 })await tx.CommitAsync();
+        return result;
+    }
+
+    const string BoardLimit="A system can have only one motherboard. Remove the current board before installing another.";
+    static bool IsBoard(string type)=>type.Trim().Equals("Motherboard",StringComparison.OrdinalIgnoreCase);
+    static bool IsSystem(string type)=>type.Trim().Equals("Computer",StringComparison.OrdinalIgnoreCase);
+
+    // A board travels with its assembly. Include every descendant, even when
+    // only the loose assembly's ID appears in the build or installation request.
+    static bool MultipleBoards(IEnumerable<Draft> items,IEnumerable<Draft> roots)
+    {
+        var children=items.ToLookup(d=>d.ParentId);
+        var pending=new Stack<Draft>(roots);
+        var seen=new HashSet<int>();
+        var boards=0;
+        while(pending.TryPop(out var row)){
+            if(!seen.Add(row.Id))continue;
+            if(IsBoard(row.ItemType)&&++boards>1)return true;
+            foreach(var child in children[row.Id])pending.Push(child);
+        }
+        return false;
+    }
+
+    static string? CheckSystem(Draft parent,Draft? part,IReadOnlyDictionary<int,Draft> items)
+    {
+        for(Draft? current=parent;current!=null;current=current.ParentId is int next?items[next]:null){
+            if(IsSystem(current.ItemType)&&MultipleBoards(items.Values,part==null?[current]:[current,part]))
+                return BoardLimit;
+        }
+        return null;
     }
 
     static string Place(string value) => string.IsNullOrWhiteSpace(value)?"unspecified location":value;
@@ -113,12 +155,13 @@ public static class Inventory
             return "Track a single physical item before installation.";
         if(parent==null)return part.ParentId==null?"This part is already loose.":null;
         if(part.ParentId!=null)return "Remove this part first.";
-        if(parent.ItemType.Trim().Equals("Computer",StringComparison.OrdinalIgnoreCase) &&
+        if(IsSystem(parent.ItemType) &&
            !CollectionRules.SystemPart(parent.Collection,part.Collection,part.ItemType))
             return "Choose a hardware part from this system's collection.";
         var seen=new HashSet<int>{part.Id};
         for(Draft? current=parent;current!=null;current=current.ParentId is int next?items[next]:null)
             if(!seen.Add(current.Id))return "An item cannot contain itself or an ancestor.";
+        if(CheckSystem(parent,part,items) is string problem)return problem;
         if(slot.Length>0 && items.Values.Any(r=>r.ParentId==parent.Id &&
             string.Equals(slot,r.Slot,StringComparison.OrdinalIgnoreCase)))return "This slot is occupied.";
         return null;
@@ -178,6 +221,8 @@ public static class Inventory
                 Convert.ToHexString(part.Revision)!=version||Details.Parse(part.Details) is not {Quantity:1,ListedOn:null})
                 return Results.Conflict("A selected part changed. Refresh available parts.");
         }
+        if(MultipleBoards(rows.Values,build.Components.Keys.Select(code=>rows[code])))
+            return Results.Conflict(BoardLimit);
         var host=new Draft { RequestId=build.Key,InInventory=true,Location=build.Location.Trim(),
             Notes="",ItemType="Computer",Collection=build.Collection.Trim(),Photos="",
             Details=new Details{ Title=build.Title.Trim() }.Encode() };

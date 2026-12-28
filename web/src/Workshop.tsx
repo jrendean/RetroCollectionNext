@@ -1,4 +1,5 @@
-import {useDraft} from './navigation'
+import {useDraft,emptyFilters} from './navigation'
+import {InventoryFilters,Thumbnail,matchesSpecs,useInventoryLayout} from './Collections'
 import {useState,useEffect} from 'react'
 import {Plus,Minus,History,ArrowLeft,Download,Search,ChevronRight,Boxes} from 'lucide-react'
 import {type Item,ancestors,whereabouts,nameOf,endpoint,change,conditions,download,filterCatalog} from './catalog'
@@ -11,7 +12,40 @@ function Summary({item}:{item:Item}){
 }
 
 import {Choice,choices} from './Choice'
-import {systemPart,availablePart,groupsOf,collectionsFor,fitsCollection} from './groups'
+import {collections,systemPart,availablePart,groupsOf,collectionsFor,fitsCollection} from './groups'
+
+const board=(d:Item)=>d.itemType.trim().toLowerCase()==='motherboard'
+function assemblyParts(items:Item[]){
+ const attached=new Map<string,Item[]>()
+ for(const d of items){
+   if(!d.parentId)continue
+   for(const owner of ancestors(d,items)){
+     const list=attached.get(owner.id)
+     if(list)list.push(d)
+     else attached.set(owner.id,[d])
+   }
+ }
+ return attached
+}
+
+const boardRule='One motherboard per system. Remove the selected board to choose another.'
+
+function PartChoice({item,checked,locked,busy,grid,installed,toggle}:{
+ item:Item;checked:boolean;locked:boolean;busy:boolean;grid:boolean;installed:Item[];toggle:()=>void
+}){
+ const specs=Object.values(item.details.specs).filter(Boolean).slice(0,2).join(' · ')
+ return <label className={'partrow build-part'+(grid?' item-card':'')+(checked?' picked':'')+(locked?' locked':'')}>
+   <input type="checkbox" disabled={busy||locked} checked={checked} onChange={toggle}/>
+   <span className={'item-image color-'+collections.indexOf(item.collection)}><Thumbnail item={item}/></span>
+   <span className="part-description">
+     <Summary item={item}/>
+     {specs&&<small>{specs}</small>}
+     {item.location&&<small>{item.location}</small>}
+     {installed.length>0&&<small>Includes {installed.map(nameOf).join(' · ')}</small>}
+     {locked&&<small>Motherboard limit reached</small>}
+   </span>
+ </label>
+}
 
 export function Build({items,cancel,done,initial}:{initial?:string;items:Item[];cancel:()=>void;done:(d:Item)=>void}){
  const [title,setTitle]=useState('')
@@ -19,14 +53,25 @@ export function Build({items,cancel,done,initial}:{initial?:string;items:Item[];
  const [collection,group]=useState(initialCollection)
  const [location,place]=useState('')
  const [q,search]=useState('')
+ const [filters,setFilters]=useState(emptyFilters)
+ const {grid,layout}=useInventoryLayout()
+ const filtered=!!(q||filters.type)
+ function reset(){
+   search('')
+   setFilters(emptyFilters)
+ }
  const [selected,pick]=useState<Item[]>([])
  const [msg,fail]=useState('')
  const [busy,wait]=useState(false)
  useDraft(!!(title||location||collection!==initialCollection||selected.length),busy)
  const [key]=useState(()=>crypto.randomUUID())
  const available=items.filter(d=>availablePart(collection,d))
- const matches=filterCatalog(available,q,'','','')
- const included=items.filter(d=>ancestors(d,items).some(p=>selected.includes(p)))
+ const matches=filterCatalog(available,q,'',filters.type,'').filter(d=>matchesSpecs(d,filters.specs))
+ const attached=assemblyParts(items)
+ const parts=selected.flatMap(d=>[d,...(attached.get(d.id)??[])])
+ const boards=parts.filter(board).length
+ const sounds=parts.filter(d=>d.itemType.trim().toLowerCase()==='sound card').length
+ const drives=parts.filter(d=>/^(?:(hard|floppy|optical) )?drive$/i.test(d.itemType.trim())).length
  async function submit(){
   wait(true);fail('')
   try{
@@ -38,26 +83,46 @@ export function Build({items,cancel,done,initial}:{initial?:string;items:Item[];
  }
  return <>
    <div className="heading"><h1>Create system</h1><button disabled={busy} onClick={cancel}>Cancel</button></div>
-   <div className="layout">
+   <div className="layout builder">
     <section className="box">
-      <div className="heading"><h2>Available parts</h2><small>{available.length} loose</small></div>
-      <label>Find parts<input type="search" value={q} onChange={e=>search(e.target.value)} placeholder="Search by type, model, ID…"/></label>
-      {!matches.length&&<p>{q?'No matching parts.':'No loose hardware parts available for this collection.'}</p>}
-      {matches.map(d=><label className="partrow" key={d.id}><input type="checkbox" disabled={busy} checked={selected.includes(d)}
-        onChange={()=>pick(selected.includes(d)?selected.filter(x=>x!==d):[...selected,d])}/>
-        <span><Summary item={d}/><small>{[d.location,...items.filter(p=>p.parentId===d.id).map(nameOf)].filter(Boolean).join(' · ')}</small></span></label>)}
+      <div className="heading"><h2>Available parts</h2><small role="status">{matches.length} of {available.length} loose</small></div>
+      <label className="part-search">Find parts<input type="search" value={q} onChange={e=>search(e.target.value)} placeholder="Search by type, model, ID…"/></label>
+      <InventoryFilters items={available} grid={grid} layout={layout} filters={filters}
+        changeFilters={patch=>setFilters(old=>({...old,...patch}))} clear={filtered?reset:undefined}/>
+      {!matches.length&&<p>{filtered?'No matching parts.':'No loose hardware parts available for this collection.'}</p>}
+      <div className={grid?'inventory-grid':'part-list'}>
+       {matches.map(d=>{
+         const installed=attached.get(d.id)??[]
+         const checked=selected.includes(d)
+         const locked=!checked&&boards+Number(board(d))+installed.filter(board).length>1
+         return <PartChoice key={d.id} item={d} checked={checked} locked={locked} busy={busy}
+           grid={grid} installed={installed} toggle={()=>pick(checked?selected.filter(x=>x!==d):[...selected,d])}/>
+       })}
+      </div>
     </section>
-    <section className="box">
+    <section className="box build-summary">
       <h2>New system</h2>
       <label>System name<input maxLength={150} value={title} onChange={e=>setTitle(e.target.value)} placeholder="DOS gaming tower"/></label>
       <Choice label="Collection" value={collection} values={collectionsFor('Computer',groupsOf(items))} maxLength={60} required change={next=>{
         group(next)
+        reset()
         pick(selected.filter(d=>availablePart(next,d)))
       }}/>
       <Choice label="Location" value={location} values={choices(items.map(i=>i.location))} maxLength={100} empty="Optional" change={place}/>
-      <div className="block"><h3>Selected parts ({selected.length+included.length})</h3>
-      {[...selected,...included].map(d=><p key={d.id}>{nameOf(d)} · {d.id} {d.parentId&&'on '+d.parentId}</p>)}</div>
-      <button onClick={submit} className="primary save" disabled={busy||!title.trim()||!collection.trim()||!fitsCollection("Computer",collection)||selected.length===0}>
+      <div className="block">
+        <h3 aria-live="polite">Selected parts ({parts.length})</h3>
+        <p className="board-rule">{boards?boardRule:'Choose up to one motherboard.'}</p>
+        {sounds>1&&<p className="notice" role="status">{sounds} sound cards selected. Check available slots and IRQ settings. You can keep all of them.</p>}
+        {drives>0&&<p>{drives} {drives===1?'drive':'drives'} · Check bays, power and controller connections.</p>}
+        <div className="build-items">
+          {parts.map(d=><div key={d.id} className={d.parentId?'attached':''}>
+            <span>{nameOf(d)}<small>{d.id} {d.parentId&&'on '+d.parentId}</small></span>
+            {!d.parentId&&<button className="link" disabled={busy} aria-label={'Remove '+d.id+' from build'}
+              onClick={()=>pick(selected.filter(x=>x!==d))}>Remove</button>}
+          </div>)}
+        </div>
+      </div>
+      <button onClick={submit} className="primary save" disabled={busy||!title.trim()||!collection.trim()||!fitsCollection("Computer",collection)||selected.length===0||boards>1}>
         <Plus/>{busy?'Building…':'Create system'}</button>
       {msg&&<p role="alert">{msg}</p>}
     </section>
@@ -95,7 +160,14 @@ export function Workshop({item,items,open,changed,readOnly=false}:Link&{item:Ite
  const [busy,wait]=useState(false)
  const parents=ancestors(item,items)
  const inside=(p:Item)=>ancestors(p,items).includes(item)||ancestors(p,items).some(x=>x.id===item.id)
- const compatible=(host:Item,child:Item)=>host.itemType.trim().toLowerCase()!=='computer'||systemPart(host.collection,child)
+ const attached=assemblyParts(items)
+ const boards=(d:Item)=>Number(board(d))+(attached.get(d.id)??[]).filter(board).length
+ function compatible(host:Item,child:Item){
+   const system=[host,...ancestors(host,items)].find(p=>p.itemType.trim().toLowerCase()==='computer')
+   if(!system)return true
+   if(host===system&&!systemPart(host.collection,child))return false
+   return boards(system)+boards(child)<=1
+ }
  const free=items.filter(p=>!p.parentId&&!p.details.listedOn&&p.id!==item.id&&p.details.quantity===1&&
    compatible(item,p)&&!parents.some(x=>x.id===p.id))
  const targets=items.filter(p=>p.id!==item.id&&compatible(p,item)&&!inside(p)&&!p.details.listedOn&&p.details.quantity===1)

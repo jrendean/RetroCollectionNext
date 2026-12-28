@@ -10,6 +10,45 @@ public class CatalogTests
     };
 
     [Fact]
+    public void OnlyOneBoardEvenInsideAnInstalledAssembly()
+    {
+        var rows=new[]{Row(1),Row(2,1),Row(3,2),Row(4),Row(5,4),Row(6)}.ToDictionary(r=>r.Id);
+        rows[1].ItemType="Computer";
+        rows[2].ItemType="Motherboard";
+        rows[3].ItemType="CPU";
+        rows[4].ItemType="Controller";
+        rows[5].ItemType=" motherboard ";
+        rows[6].ItemType="Motherboard";
+        Assert.Contains("motherboard",Inventory.CheckMove(rows[6],rows[3],"",rows));
+        Assert.Contains("motherboard",Inventory.CheckMove(rows[4],rows[1],"",rows));
+        Assert.Null(Inventory.CheckMove(rows[2],null,"",rows));
+        rows[2].ParentId=null;
+        Assert.Equal(2,rows[3].ParentId);
+        Assert.Null(Inventory.CheckMove(rows[4],rows[1],"",rows));
+        rows[4].ParentId=1;
+        Assert.Contains("motherboard",Inventory.CheckMove(rows[2],rows[1],"",rows));
+    }
+
+    [Theory]
+    [InlineData("Sound card",2)]
+    [InlineData("Video card",4)]
+    [InlineData("Hard drive",8)]
+    [InlineData("Floppy drive",3)]
+    [InlineData("Optical drive",4)]
+    public void CountsBeyondTypicalBuildsAreSupported(string type,int count)
+    {
+        var rows=new[]{Row(1)}.ToDictionary(r=>r.Id);
+        rows[1].ItemType="Computer";
+        foreach(int id in Enumerable.Range(2,count)){
+            var part=Row(id);
+            part.ItemType=type;
+            rows.Add(id,part);
+            Assert.Null(Inventory.CheckMove(part,rows[1],"",rows));
+            part.ParentId=1;
+        }
+    }
+
+    [Fact]
     public void CPUAndModulesCanLeaveTheirBoardSeparately()
     {
         var rows=new[]{Row(1),Row(2,1),Row(3,2),Row(4,2,slot:"DIMM 1"),Row(5,2,slot:"DIMM 2")}.ToDictionary(r=>r.Id);

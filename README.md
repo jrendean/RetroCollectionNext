@@ -64,7 +64,11 @@ Choose **Add item** from a collection or the header. Choose a type to see the bu
 
 Search across collections or open an item from its collection. Edit the details or photos there. A record can have eight images, 20 MiB each and 100 MiB combined. Originals can contain EXIF location data. Browser HEIC preview support varies. Before deleting a system or installed item, detach the relevant parts.
 
-Use **Inventory → Create system** to select loose parts. To record a nested build, install RAM and the CPU on the motherboard, then install the board in the computer. Use **Remove** on a particular component to make it loose again, optionally entering a location. Removing the board keeps its remaining parts on it. **History** records moves and service notes. JSON exports include private details and photo references. They are not backups of the image files.
+Use **Inventory → Create system** to choose loose parts from the selected collection. Use **List view** or **Grid view** to identify them by their photos. Choose **Filter type** to see the specifications stored for that type. For example, choose **Motherboard** and then a form factor or **Hard drive** and then an interface. Changing the search, filters or layout keeps your selections. Switching collections drops incompatible parts.
+
+You can save an incomplete system. Each computer can have at most one motherboard, including boards in attached assemblies. Selecting another sound card shows a reminder to check resources. Multiple video cards and drives are supported. For drives, check the physical bays, power leads and controller connections. The initial request accepts up to 100 loose parts at once. You can install more later.
+
+To record a nested build, install RAM and the CPU on the motherboard, then install the board in the computer. Use **Remove** on a particular component to make it loose again, optionally entering a location. Removing the board keeps its remaining parts on it. **History** records moves and service notes. JSON exports include private details and photo references. They are not backups of the image files.
 
 ## Windows and Wi-Fi
 
@@ -129,6 +133,8 @@ The integration suite above uses port 7744 and disposable data. Each browser sta
 ## Azure release
 
 The hosted app accepts exactly one configured Microsoft Entra directory and owner. It validates both the tenant ID (`tid`) and the directory object ID (`oid`) at sign-in and on authenticated requests. The API uses the same pair for the SQL database and private Blob container. Each uses `rc-` plus the first 56 lowercase hex digits of SHA-256 over the two lowercase GUIDs without braces or internal dashes, joined with one hyphen. The name identifies a storage location. Access requires the validated owner session and managed identity grants. Aspire continues to use its existing local catalog and Azurite originals.
+
+Each hosted catalog holds its own inventory, shared models, installation history and research usage. The application checks the signed-in user's directory and object IDs before it opens that catalog. Photo references resolve inside the same owner's private container. SQL and Blob permissions are granted to the application identity. A second account would require separate provisioning, explicit authorization and a trusted way to select those grants. Changing the configured owner would switch to a different catalog and would not transfer any records.
 
 For provisioning, set `Entra__Tenant` and `Entra__Owner` in the operator process. Run `dotnet run --no-launch-profile --project server -c Release --no-build -- catalog-name` after the Release build. Treat the result as private. Before moving a legacy site, back up and rehearse recovery, freeze writes, verify the private container copy including content types and hashes, and rename the existing database in place. Pin the App Service catalog connection to that name. Verify the free allowance, SQL grants and container-scoped Blob Data Contributor role, then release through protected main. Retire the account-wide blob role. During rollback, keep writes frozen and reconcile any new originals before switching back.
 
