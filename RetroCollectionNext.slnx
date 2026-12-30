@@ -46,8 +46,11 @@
   <Folder Name="/web/">
     <File Path="web/acceptance.cjs" />
     <File Path="web/browser.cjs" />
+    <File Path="web/catalog-flow.cjs" />
     <File Path="web/collections-check.cjs" />
     <File Path="web/coverage.config.mjs" />
+    <File Path="web/demo-check.cjs" />
+    <File Path="web/demo.config.mjs" />
     <File Path="web/import-check.cjs" />
     <File Path="web/index.html" />
     <File Path="web/lifecycle-check.cjs" />
@@ -55,6 +58,31 @@
     <File Path="web/package.json" />
     <File Path="web/report.cjs" />
     <File Path="web/tsconfig.json" />
+  </Folder>
+  <Folder Name="/web/demo/">
+    <File Path="web/demo/demo.css" />
+    <File Path="web/demo/fixtures.ts" />
+    <File Path="web/demo/index.html" />
+    <File Path="web/demo/index.ts" />
+    <File Path="web/demo/picture.ts" />
+    <File Path="web/demo/transport.ts" />
+  </Folder>
+  <Folder Name="/web/demo/public/">
+    <File Path="web/demo/public/staticwebapp.config.json" />
+  </Folder>
+  <Folder Name="/web/demo/public/hardware/">
+    <File Path="web/demo/public/hardware/board.jpg" />
+    <File Path="web/demo/public/hardware/capacitors.jpg" />
+    <File Path="web/demo/public/hardware/console.jpg" />
+    <File Path="web/demo/public/hardware/cpu.jpg" />
+    <File Path="web/demo/public/hardware/drive.jpg" />
+    <File Path="web/demo/public/hardware/game.jpg" />
+    <File Path="web/demo/public/hardware/home.jpg" />
+    <File Path="web/demo/public/hardware/laptop.jpg" />
+    <File Path="web/demo/public/hardware/memory.jpg" />
+    <File Path="web/demo/public/hardware/sound.jpg" />
+    <File Path="web/demo/public/hardware/tower.jpg" />
+    <File Path="web/demo/public/hardware/video.jpg" />
   </Folder>
   <Folder Name="/web/public/">
     <File Path="web/public/collection-icons.png" />
@@ -78,5 +106,6 @@
     <File Path="web/src/media.ts" />
     <File Path="web/src/navigation.ts" />
     <File Path="web/src/style.css" />
+    <File Path="web/src/transport.ts" />
   </Folder>
 </Solution>

@@ -10,6 +10,18 @@ Open a pull request against main. The Verify job installs locked dependencies, a
 
 A successful main run produces a release ZIP. The production job checks the current main commit, signs in via GitHub OIDC and deploys that ZIP to the existing App Service. Inspect both public hosts and perform the private owner check after significant changes. For rollback, revert the change in a new pull request and rerun the workflow. Confirm schema compatibility first. The separately authorized infrastructure and schema scripts below are for provisioning, outside the routine release path.
 
+## Interactive public demo
+
+[Try the demo](https://demo.retrocollection.app/) in a fresh tab. It starts with fictional items. Reset demo restores those examples. Edits and reduced photo previews live in sessionStorage on the demo origin. Reload keeps changes. Close the tab or reset before sharing a device. Browser storage limits apply. Research uses fixed fictional examples, and the demo omits private backups, restore and account operations.
+
+Both builds enter through `web/src/main.tsx` and reuse collection policy, validation, editors, navigation and all collection views. Only the demo build substitutes `web/demo/transport.ts` for the authenticated HTTP transport. Add new operations to both implementations and extend the same Playwright journey in `web/catalog-flow.cjs` when changing inventory behavior. The demo has no API or sign-in dependency. Keep fixtures and pictures intentionally synthetic. Never copy a backup into the static tree.
+
+From the repository root after setup, use `npm --prefix web run demo` and `node web/demo-check.cjs`. For the independent 80% demo coverage gate, run `npm --prefix web run demo -- --mode coverage` then `node web/demo-check.cjs --coverage`. CI checks the separate owner and demo builds on every catalog PR. It runs the shared workflow with disposable SQL and blobs and against the demo. Demo checks reject unexpected files, API calls and external requests.
+
+Main publishes the tested `work/public-demo` directory to the Free Azure Static Web App. A squash title starting with `[demo-only] ` skips only the private deployment on that push. Use the normal release for shared changes intended for both sites. Rerunning via workflow dispatch on main releases both. Revert through a PR to roll back. Check the deployed asset hash, browser policy and trusted HTTPS on both demo hostnames after publication.
+
+The main-only GitHub environment `demo` supplies AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, DEMO_SITE and DEMO_HOST. Its dedicated OIDC identity can read the static site and retrieve its deployment key at that site only. Keep the deployment token masked and out of artifacts. The site has no API, managed identity, database or photo account. In Namecheap keep just the `demo` CNAME pointing to the site's default hostname for Azure TLS validation and renewal. Keep the main domain and sign-in independent.
+
 ## Open the code
 
 Open **RetroCollectionNext.slnx** in Visual Studio with .NET 10 support. The solution contains the Aspire AppHost, ASP.NET Core API, tests, and solution folders for React and infrastructure. In VS Code open **RetroCollectionNext.code-workspace** or run `code .` here. Edit React in `web/src`. The build writes compiled assets to `server/wwwroot`.

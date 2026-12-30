@@ -1,3 +1,4 @@
+import {preview} from './transport'
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Layers,Boxes,Menu,Search,Plus,Camera,ChevronRight,ArrowLeft,Trash2,LogOut,MapPin,RefreshCw,Package,ArrowRight,X,Library,Download,Upload} from 'lucide-react'
@@ -143,6 +144,7 @@ function App(){
    }catch(e){fail(e)}finally{setBusy(false)}
  }
  async function logout(){
+    if(preview)return
     try{await request('logout',{method:'POST'});draft.current.dirty=false;window.location.replace('https://login.microsoftonline.com/common/oauth2/v2.0/logout')}catch(e){fail(e)}
  }
  function query(value:string){
@@ -154,6 +156,14 @@ function App(){
  const props={items,open:(d:Item)=>open(d),view,add}
  const showSearch=mobile||!!term
  return <DraftContext.Provider value={draft}>
+ {preview&&<aside className="preview-bar" aria-label="Demo session">
+  <div><span><strong>Interactive demo</strong> <span>Changes stay in this tab</span></span>
+    <button disabled={busy} onClick={()=>{if(leave()&&confirm('Reset the sample catalog? This will discard all changes in this tab.')){
+       sessionStorage.removeItem('retro-demo')
+       window.location.reload()
+    }}}><RefreshCw/>Reset demo</button>
+  </div>
+ </aside>}
  <header className="mast">
   <div className="nav-inner">
     <button className="wordmark" disabled={!connected||busy} onClick={home} aria-label="RetroCollection home">
@@ -185,8 +195,8 @@ function App(){
          <button onClick={()=>{if(leave()){go('archive');void refresh()}}}><Trash2/>Archive &amp; trash</button>
          <button onClick={()=>{toggle(false);void refresh()}}><RefreshCw/>Refresh catalog</button>
          {canExport&&<button onClick={()=>{toggle(false);backup.current?.showModal()}}><Download/>Export catalog</button>}
-         {local&&canExport&&<button onClick={()=>{if(leave()){toggle(false);restore.current?.showModal()}}}><Upload/>Import backup</button>}
-         {!local&&<button onClick={()=>{if(leave())void logout()}}><LogOut/>Sign out</button>}
+         {!preview&&local&&canExport&&<button onClick={()=>{if(leave()){toggle(false);restore.current?.showModal()}}}><Upload/>Import backup</button>}
+         {!preview&&!local&&<button onClick={()=>{if(leave())void logout()}}><LogOut/>Sign out</button>}
         </div>}
       </div>
     </>}
@@ -194,9 +204,9 @@ function App(){
  </header>
  <main>
   {sandbox&&<p className="sandbox">Local sandbox <strong>{sandbox}</strong> · Changes stay on this PC</p>}
-  {local&&canExport&&<ImportBackup modal={restore} sandbox={sandbox} empty={allRows.length===0}
+  {!preview&&local&&canExport&&<ImportBackup modal={restore} sandbox={sandbox} empty={allRows.length===0}
     complete={message=>{search('');choose('');go('home',message);void refresh()}}/>}
-  <dialog ref={backup} className="export-dialog" aria-labelledby="export-title">
+  {!preview&&<dialog ref={backup} className="export-dialog" aria-labelledby="export-title">
    <h2 id="export-title">Export catalog</h2>
    <p className="space">Download all saved records, private notes, research history and original photos. The ZIP includes a SQL restore script.</p>
    <p>Keep the ZIP private. It’s unencrypted and may contain photo location data.</p>
@@ -204,11 +214,23 @@ function App(){
     <button onClick={()=>backup.current?.close()}>Cancel</button>
     <a href="/api/export" download onClick={()=>backup.current?.close()}><Download/>Download ZIP</a>
    </div>
-  </dialog>
+  </dialog>}
   {error&&<p role="alert">{error} <button onClick={()=>{if(!leave())return;void refresh(true)}} disabled={busy}>Reload</button></p>}
   {notice&&<p role="status" className="notice">{notice}</p>}
   {screen==='loading'&&!error&&<p>Connecting to your catalog…</p>}
   {(screen==='archive'||screen==='models')&&<Records key={screen} {...browsing} items={allRows} models={models} open={props.open} library={screen==='models'} add={copy}/>}
+  {preview&&screen==='home'&&<section className="try-catalog" aria-label="Demo activities">
+   <div><h1>Explore a sample collection</h1>
+    <p>Try a build, review a mystery card or update stock. The records and images are fictional. Photos stay in this tab and AI lookups are simulated.</p>
+   </div>
+   <div className="try-actions">
+     <button className="primary" onClick={build}><Package/>Build a PC</button>
+     {['Sound card','Capacitor'].map(kind=>{
+       const sample=items.find(d=>d.itemType===kind)
+       return sample&&<button key={kind} onClick={()=>open(sample)}>{kind==='Sound card'?'Inspect a card':'Adjust stock'}</button>
+     })}
+   </div>
+  </section>}
   {screen==='home'&&<Collections {...props} review={()=>{view('');setBrowse({...emptyFilters,status:'Needs review'})}}/>}
   {screen==='inventory'&&<InventoryList {...props} {...browsing} term={term} group={group} clear={()=>search('')} view={g=>view(g,false)}
     refresh={()=>void refresh()} build={build}/>}

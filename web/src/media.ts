@@ -1,3 +1,5 @@
+import {dispatch} from './transport'
+
 export type Shot = { file: File; preview: string }
 export const limit = 8
 
@@ -10,9 +12,7 @@ export function validate(files: File[], savedCount=0) {
 }
 
 export async function request(path: string, options: RequestInit = {}) {
-  const response = await fetch('/api/'+path, {
-    ...options, headers:{'X-Retro':'capture', ...options.headers}
-  })
+  const response=await dispatch(path,options)
   if (response.status === 401) throw new Error('Your sign-in expired. Reload the page to sign in again.')
   if (response.status === 429) throw new Error('Too many attempts. Try again in a minute.')
   if (response.status===413 && path==='import') throw new Error('Choose a backup up to 16 GiB.')
