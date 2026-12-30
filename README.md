@@ -10,6 +10,12 @@ Open a pull request against main. The Verify job installs locked dependencies, a
 
 A successful main run produces a release ZIP. The production job checks the current main commit, signs in via GitHub OIDC and deploys that ZIP to the existing App Service. Inspect both public hosts and perform the private owner check after significant changes. For rollback, revert the change in a new pull request and rerun the workflow. Confirm schema compatibility first. The separately authorized infrastructure and schema scripts below are for provisioning, outside the routine release path.
 
+## Public home and private catalog
+
+Signed-out visitors at [RetroCollection](https://retrocollection.app/) see a self-contained introduction and four embedded illustrations. **Try the demo** opens the separate browser sandbox. **Sign in** goes to the fixed `/catalog` path, which starts Microsoft sign-in and returns to `/`. An authenticated owner opens the catalog directly there. Keep the Entra tenant and object checks ahead of the private site, APIs, exports and photos. The trusted local Aspire trial still opens directly into the catalog.
+
+Search by catalog number to find a particular copy. Select the item and open **History** to see its catalog ID. Cards and lists use human-readable labels.
+
 ## Interactive public demo
 
 [Try the demo](https://demo.retrocollection.app/) in a fresh tab. It starts with fictional items. Reset demo restores those examples. Edits and reduced photo previews live in sessionStorage on the demo origin. Reload keeps changes. Close the tab or reset before sharing a device. Browser storage limits apply. Research uses fixed fictional examples, and the demo omits private backups, restore and account operations.
@@ -92,7 +98,7 @@ Run from this directory with .NET 10, Node/npm, Aspire 17 and Windows WSLc. Star
 
 The local Aspire trial opens Collections immediately. Use https://127.0.0.1:7443/ on the PC. The default listener accepts loopback only. For phone access, supply this PC's private IPv4 address on a trusted Windows Private network. Everyone who can reach that address can view, change and delete local records and photos. Stop the host when finished. Keep the dashboard private.
 
-On a phone, open the HTTPS URL printed by the capture resource in Aspire. Verify the self-signed certificate against the SHA-256 fingerprint in those logs. A restart creates a new certificate. The certificate lasts seven days. Allow browser camera access or select photos from the library. The Azure site requires the owner's Microsoft account.
+On a phone, open the HTTPS URL printed by the capture resource in Aspire. Verify the self-signed certificate against the SHA-256 fingerprint in those logs. A restart creates a new certificate. The certificate lasts seven days. Allow browser camera access or select photos from the library. Access to the live catalog requires the owner's Microsoft account.
 
 The local catalog uses SQL volume retrocollectionnext-sql and Blob emulator volume retrocollectionnext-azurite. Back up both together while stopped. Keep the original SQL project user secrets too. Database version 1 is the consolidated baseline. Pilot catalogs are upgraded in place under a transaction. Existing inventory, history and research rows are retained. Only the old pilot migration markers are replaced. In Azure, the authorized operator applies the schema before the protected application release. The runtime has read, add and update access to the shared model table. Startup imports missing referenced local originals without deleting the files. The cloud starts empty. There is no automatic synchronization.
 

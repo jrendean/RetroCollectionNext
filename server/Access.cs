@@ -155,9 +155,15 @@ public static class Access
                 if(ctx.User.Identity?.IsAuthenticated==true){
                     // Re-check cookies issued before an owner configuration change.
                     if(OwnerCatalog.Authorize(ctx.User,expected)==null){ctx.Response.StatusCode=403;return;}
+                    if(ctx.Request.Path=="/catalog"){ctx.Response.Redirect("/");return;}
                     await next();
                 }
+                else if(Welcome.PublicFile(ctx.Request) is { } page){
+                    ctx.Response.Headers.ContentSecurityPolicy="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+                    await page.ExecuteAsync(ctx);
+                }
                 else if(ctx.Request.Path.StartsWithSegments("/api"))ctx.Response.StatusCode=401;
+                else if(ctx.Request.Path=="/catalog")await ctx.ChallengeAsync(new AuthenticationProperties{RedirectUri="/"});
                 else await ctx.ChallengeAsync();
             });
             app.MapPost("/api/logout",async (HttpContext ctx)=>{

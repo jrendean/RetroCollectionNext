@@ -80,7 +80,7 @@ export function ancestors(item:Item,items:Item[]){
 }
 export function whereabouts(d:Item,items:Item[]){
   const chain=ancestors(d,items)
-  const group=chain.map(p=>nameOf(p)+' · '+p.id).reverse()
+  const group=chain.map(nameOf).reverse()
   return [(chain.at(-1)??d).location,...group,d.slot].filter(Boolean).join(' / ')
 }
 
@@ -94,7 +94,7 @@ export function filterCatalog(items:Item[],term:string,group:string,type:string,
        state==='Assemblies'&&!items.some(i=>i.parentId===d.id))return false
     if(conditions.includes(state)&&(isComponent(d.collection)||d.details.condition!==state))return false
     if(!term.trim())return true
-    const text=[d.id,d.collection,d.itemType,d.details.reviewReason&&'Needs review:',d.details.listedOn&&'Listed for sale',d.notes,whereabouts(d,items),
+    const text=[d.id,d.collection,d.itemType,d.details.reviewReason&&'Needs review:',d.details.listedOn&&'Listed for sale',d.notes,whereabouts(d,items),...ancestors(d,items).map(p=>p.id),
         ...Object.values(d.details).filter(x=>typeof x==='string'),...Object.entries(d.details.specs).flat()].join(' ').toLowerCase()
     return words.every(w=>text.includes(w))
   })

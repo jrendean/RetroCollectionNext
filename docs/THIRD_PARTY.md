@@ -16,3 +16,7 @@ Existing runtime packages are tracked by server/packages.lock.json and web/packa
 ## Public sample hardware
 
 The twelve demo JPEGs in `web/demo/public/hardware/` are fictional illustrations generated for this project with OpenAI image generation. The generated sheet was split into separate photos, cropped, resized and encoded as JPEG. The sample catalog is hand-authored for the demo. The demo also reuses the existing collection icon sheet. No owner photos or catalog exports are used.
+
+## Public welcome artwork
+
+The four illustrations in `server/Welcome/` were generated for RetroCollection with OpenAI image generation. The original workbench scene was encoded as JPEG. A matching three-panel illustration was cropped and resized for the three feature images. All objects are fictional.

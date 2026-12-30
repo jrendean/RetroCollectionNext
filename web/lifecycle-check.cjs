@@ -174,7 +174,7 @@ async function check(){
      await page.getByRole('combobox',{name:'Shared model',exact:true}).waitFor()
      page.once('dialog',m=>m.accept())
      await click('Cancel')
-     await page.locator('.copy-link').filter({hasText:kept.id}).first().click()
+     await page.locator('.copy-link[data-item-id="'+kept.id+'"]').first().click()
      await click('Manage link & specifications')
      const model=page.getByLabel('Model',{exact:true})
      await model.fill('A1 '+token+'-'+width)
@@ -197,7 +197,7 @@ async function check(){
      await page.getByLabel('Show',{exact:true}).selectOption('Sold')
      await page.getByLabel('Search archived items').fill(kept.id)
      await fits()
-     await page.locator('.copy-link').filter({hasText:kept.id}).click()
+     await page.locator('.copy-link[data-item-id="'+kept.id+'"]').click()
      if(width===390){
        await click('Move to trash')
        await click('Confirm move to trash')

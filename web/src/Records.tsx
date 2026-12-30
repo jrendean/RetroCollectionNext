@@ -9,8 +9,8 @@ const states=['Loaned','Sold','Retired','Trash']
 const status=(i:Item)=>i.trashedUtc?'Trash':i.ownership||'Owned'
 const date=(stamp:string)=>new Date(stamp.endsWith('Z')?stamp:stamp+'Z').toLocaleDateString()
 function Copy({row,open}:{row:Item;open:(d:Item)=>void}){
- return <button className="copy-link" onClick={()=>open(row)}>
-   <span><strong>{nameOf(row)}</strong><small>{[row.id,row.details.serial,row.parentId,row.location,status(row)].filter(Boolean).join(' · ')}</small></span>
+ return <button className="copy-link" data-item-id={row.id} onClick={()=>open(row)}>
+   <span><strong>{nameOf(row)}</strong><small>{[row.details.serial,row.slot,row.location,status(row)].filter(Boolean).join(' · ')}</small></span>
    <ChevronRight/>
  </button>
 }
@@ -124,7 +124,7 @@ export function ItemActions({item,models,items,open,finish,edit,busy,lock}:Brows
    <h2>{stock?'Record management':'Catalog status'}</h2>
    {available&&stock?<p>Stock changes are recorded in History.</p>:listed&&!trashed?<p><b>Listed for sale</b> · {listed}</p>:<p><b>{status(item)}</b> {trashed?'· '+date(item.trashedUtc!)+' · Previously '+item.ownership:item.statusDate?'· '+item.statusDate:''}</p>}
    {parent?<><p>Installed parts follow their assembly. Remove this part first to change its status separately.</p>
-     <button onClick={()=>open(parent)}>Open {parent.id}</button></>:<div className="row">
+     <button onClick={()=>open(parent)}>Open {nameOf(parent)}</button></>:<div className="row">
      {available&&!stock&&<button disabled={busy} onClick={()=>prompt(listed?'Unlist':'List')}>{listed?verbs.Unlist:verbs.List}</button>}
      {available&&!stock&&(['Sold','Loaned','Retired'] as const).map(state=>
        <button key={state} disabled={busy} onClick={()=>prompt(state)}>{verbs[state]}</button>)}
@@ -135,13 +135,13 @@ export function ItemActions({item,models,items,open,finish,edit,busy,lock}:Brows
    {!dialog.current?.open&&errors}
    <dialog ref={dialog} className="export-dialog" aria-labelledby="state-title" onCancel={e=>{if(busy)e.preventDefault()}} onClose={()=>fail('')}>
     <h2 id="state-title">{verbs[action]}</h2>
-    <p className="space">{item.id} · {nameOf(item)} {item.details.quantity>1&&' · All '+item.details.quantity+' units'}</p>
+    <p className="space">{nameOf(item)} {item.details.quantity>1&&' · All '+item.details.quantity+' units'}</p>
     {action==='List'&&<p>This private listing keeps the item in inventory. Remove the listing before changing installed parts.</p>}
     {action==='Trash'&&<p>Recover this record, history and photos from Archive &amp; trash at any time.</p>}
     {action==='Restore'&&<p>Return to {item.ownership} with original photos and history.</p>}
     {parts.length>0&&<>
      <h3 className="space">Included parts ({parts.length})</h3>
-     {parts.map(d=><p key={d.id}>{d.id} · {nameOf(d)} {d.slot&&' · '+d.slot}</p>)}
+     {parts.map(d=><p key={d.id}>{nameOf(d)} {d.slot&&' · '+d.slot}</p>)}
      <label className="confirm-model"><input type="checkbox" checked={confirmed}
        onChange={e=>review(e.target.checked)}/>Include every listed part. Detach parts first to keep them separate.</label>
     </>}
