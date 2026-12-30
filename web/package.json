@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "demo": "tsc --noEmit && vite build --config demo.config.mjs",
     "coverage": "vite build --config coverage.config.mjs",
     "build": "tsc --noEmit && vite build --outDir ../server/wwwroot --emptyOutDir"
   },

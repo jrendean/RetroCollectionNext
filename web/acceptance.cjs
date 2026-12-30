@@ -403,6 +403,12 @@ async function check(){
        assert.match((await exported).suggestedFilename(),/\.json$/)
        await click('Refresh inventory')
      }
+     // Capture this document before loading the same starting screen as the demo.
+     await snapshot(page)
+     await page.goto(root)
+     await page.getByRole('heading',{name:'My collections'}).waitFor()
+     assert.equal(await page.locator('.preview-bar').count(),0)
+     await require('./catalog-flow.cjs')(page)
      assert.deepEqual(errors,[])
      console.log('Mobile, tablet or desktop width',width,'passed')
      await snapshot(page)

@@ -12,3 +12,7 @@ The package manifests and lockfiles record the exact dependency closure. Preserv
 | CI actions and disposable containers | Actions maintained by GitHub and Microsoft, SQL Server Developer under Microsoft licensing and [Azurite](https://github.com/Azure/Azurite) under MIT. Full release commits and image digests in the workflow | Hosted build and test tools. No image vendoring. |
 
 Existing runtime packages are tracked by server/packages.lock.json and web/package-lock.json. Aspire and test dependencies have their own NuGet locks. Review applicable notices before external distribution.
+
+## Public sample hardware
+
+The twelve demo JPEGs in `web/demo/public/hardware/` are fictional illustrations generated for this project with OpenAI image generation. The generated sheet was split into separate photos, cropped, resized and encoded as JPEG. The sample catalog is hand-authored for the demo. The demo also reuses the existing collection icon sheet. No owner photos or catalog exports are used.

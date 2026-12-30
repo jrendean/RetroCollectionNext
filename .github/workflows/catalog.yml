@@ -40,6 +40,12 @@ jobs:
           dotnet build RetroCollectionNext.slnx --no-restore -c Release -warnaserror
           npm --prefix web run coverage
           node web/node_modules/playwright-core/cli.js install chromium
+      - name: Verify browser demo and its publish directory
+        run: |
+          npm --prefix web run demo -- --mode coverage
+          node web/demo-check.cjs --coverage
+          npm --prefix web run demo
+          node web/demo-check.cjs
       - name: Exercise isolated SQL, private blobs, API and browser
         timeout-minutes: 12
         shell: pwsh
@@ -73,10 +79,18 @@ jobs:
           retention-days: 7
           compression-level: 0
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: public-demo
+          path: work/public-demo/
+          if-no-files-found: error
+          retention-days: 7
+
   deploy:
     name: Deploy
     needs: verify
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !startsWith(github.event.head_commit.message, '[demo-only] ')
     environment: production
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -121,3 +135,67 @@ jobs:
               test "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "$base/api/$path")" = 401
             done
           done
+
+  demo:
+    name: Publish browser demo
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    environment: demo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    concurrency:
+      group: retrocollection-demo
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: public-demo
+          path: public-demo
+      - name: Confirm current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+      - uses: Azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Authorize only the static site
+        id: publish
+        env:
+          SITE: ${{ vars.DEMO_SITE }}
+        run: |
+          set -eu
+          key="$(az staticwebapp secrets list -g RetroCollection -n "$SITE" --only-show-errors --query properties.apiKey -o tsv)"
+          test -n "$key"
+          echo "::add-mask::$key"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+      - uses: Azure/static-web-apps-deploy@4d27395796ac319302594769cfe812bd207490b1 # v1
+        with:
+          azure_static_web_apps_api_token: ${{ steps.publish.outputs.key }}
+          action: upload
+          production_branch: main
+          app_location: public-demo
+          output_location: ''
+          skip_app_build: true
+          skip_api_build: true
+      - name: Verify public content and browser restrictions
+        env:
+          HOST: ${{ vars.DEMO_HOST }}
+        run: |
+          set -euo pipefail
+          [[ "$HOST" == *.azurestaticapps.net ]]
+          for attempt in {1..12}; do
+            if curl -fsS --max-time 15 -D headers "https://$HOST/?build=$GITHUB_SHA" -o live.html &&
+               cmp -s live.html public-demo/index.html &&
+               grep -qi "connect-src 'none'" headers; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
