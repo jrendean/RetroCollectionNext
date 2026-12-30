@@ -195,19 +195,28 @@ public class CloudAccessTests
         // A correctly protected cookie can still contain an earlier owner's claims.
         var cookies=app.Services.GetRequiredService<IOptionsMonitor<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>>()
             .Get("Cookies");
-        async Task<HttpStatusCode> AsAccount(string id,string path="/api/export")
+        async Task<HttpResponseMessage> AsAccount(string id,string path="/api/export")
         {
             var principal=new ClaimsPrincipal(new ClaimsIdentity([new Claim("tid",tenant),new Claim("oid",id)],"cookie"));
             using var message=new HttpRequestMessage(HttpMethod.Get,path);
             var ticket=cookies.TicketDataFormat.Protect(new AuthenticationTicket(principal,"Cookies"));
             message.Headers.Add("Cookie",cookies.Cookie.Name+"="+ticket);
-            using var response=await client.SendAsync(message);
-            return response.StatusCode;
+            return await client.SendAsync(message);
         }
-        Assert.Equal(HttpStatusCode.Forbidden,await AsAccount(Guid.NewGuid().ToString()));
-        Assert.Equal(HttpStatusCode.OK,await AsAccount(owner));
-        Assert.Equal(HttpStatusCode.Forbidden,await AsAccount(Guid.NewGuid().ToString(),"/"));
-        Assert.Equal(HttpStatusCode.OK,await AsAccount(owner,"/"));
-        Assert.Equal(HttpStatusCode.Redirect,await AsAccount(owner,"/catalog"));
+        using var staleExport=await AsAccount(Guid.NewGuid().ToString());
+        using var ownerExport=await AsAccount(owner);
+        Assert.Equal(HttpStatusCode.Forbidden,staleExport.StatusCode);
+        Assert.Equal(HttpStatusCode.OK,ownerExport.StatusCode);
+
+        using var staleHome=await AsAccount(Guid.NewGuid().ToString(),"/");
+        Assert.Equal(HttpStatusCode.Forbidden,staleHome.StatusCode);
+        Assert.DoesNotContain("private catalog",await staleHome.Content.ReadAsStringAsync());
+        using var ownerLogin=await AsAccount(owner,"/catalog?returnUrl=https://untrusted.example/");
+        Assert.Equal(HttpStatusCode.Redirect,ownerLogin.StatusCode);
+        Assert.Equal("/",ownerLogin.Headers.Location!.OriginalString);
+        using var home=await AsAccount(owner,"/");
+        Assert.Equal(HttpStatusCode.OK,home.StatusCode);
+        Assert.True(home.Headers.CacheControl!.NoStore);
+        Assert.Equal("private catalog",await home.Content.ReadAsStringAsync());
     }
 }
