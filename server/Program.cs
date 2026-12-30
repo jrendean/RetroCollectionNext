@@ -101,7 +101,10 @@ public partial class Program
         Lifecycle.Map(app);
         app.Services.GetRequiredService<Research>().Map(app);
         if(sandbox.Length>0)CatalogImport.Map(app,trial!,sandbox);
-        app.MapGet("/api/access",(HttpContext ctx)=>new {local,canExport=CatalogExport.Allowed(ctx,local),sandbox});
+        app.MapGet("/api/access",(HttpContext ctx)=>new {
+            local,canExport=CatalogExport.Allowed(ctx,local),sandbox,
+            ownerName=local?null:Catalog.Actor(ctx)
+        });
         app.MapGet("/api/export",(HttpContext ctx,Catalog db,PhotoStore storage)=>CatalogExport.Download(ctx,db,storage,local));
         app.MapGet("/api/items",async (Catalog db)=>{
             var results=await db.Drafts.AsNoTracking().OrderByDescending(x=>x.Id).ToListAsync();
@@ -133,6 +136,9 @@ public partial class Program
                 return Results.NotFound();
             return await storage.Read(id,file,mime,app.Logger);
         });
+        // Cloud requests reach this endpoint only after the owner's cookie is verified.
+        app.MapGet("/catalog",(IWebHostEnvironment env)=>
+            Results.Stream(env.WebRootFileProvider.GetFileInfo("index.html").CreateReadStream(),"text/html; charset=utf-8"));
         app.UseDefaultFiles();
         app.UseStaticFiles();
 

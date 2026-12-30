@@ -130,14 +130,23 @@ jobs:
             base="https://$host"
             curl --fail --retry 8 --retry-all-errors --max-time 15 --silent --show-error "$base/healthz" -o /dev/null
             test "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "$base/healthz")" = 200
-            curl -fsS --max-time 30 "$base/" -o welcome.html
+            curl -fsS --max-time 30 -D response-headers "$base/" -o welcome.html
+            grep -qi '^x-robots-tag: .*noindex' response-headers
+            grep -q 'href="/favicon.svg"' welcome.html
+            grep -q '© .*RetroCollection' welcome.html
+            for icon in favicon.svg favicon.ico; do
+              curl -fsS --max-time 15 "$base/$icon" -o icon
+              grep -q '<svg' icon
+            done
+            curl -fsS --max-time 15 "$base/robots.txt" | grep -q '^Disallow: /'
+            curl -fsS --max-time 15 "$base/.well-known/tdmrep.json" | jq -e '.[0]."tdm-reservation" == 1'
             grep -q 'href="https://demo.retrocollection.app/"' welcome.html
             grep -q 'href="/catalog"' welcome.html
             curl -fsS --max-time 30 "$base/art/workbench.jpg" -o /dev/null
             for path in catalog index.html; do
               curl -sS --max-time 30 -o /dev/null -w '%{redirect_url}' "$base/$path" | grep -qi '^https://login\.microsoftonline\.com/'
             done
-            for path in items export photos/11111111-1111-1111-1111-111111111111/test.jpg research; do
+            for path in access items export photos/11111111-1111-1111-1111-111111111111/test.jpg research; do
               test "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "$base/api/$path")" = 401
             done
           done
@@ -199,7 +208,12 @@ jobs:
           for attempt in {1..12}; do
             if curl -fsS --max-time 15 -D headers "https://$HOST/?build=$GITHUB_SHA" -o live.html &&
                cmp -s live.html public-demo/index.html &&
-               grep -qi "connect-src 'none'" headers; then
+               grep -qi "connect-src 'none'" headers &&
+               grep -qi '^x-robots-tag: .*noindex' headers; then
+              for file in robots.txt favicon.svg .well-known/tdmrep.json; do
+                curl --max-time 15 -fsS "https://$HOST/$file" -o published
+                cmp -s published "public-demo/${file##*/}"
+              done
               exit 0
             fi
             sleep 5

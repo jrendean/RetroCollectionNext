@@ -16,7 +16,11 @@ export default defineConfig(({mode})=>{
   build:{modulePreload:false,outDir,emptyOutDir:true,sourcemap:false},
   plugins:[measure&&coverage('demo'),{
     name:'collection-icons',
-    closeBundle(){copyFileSync(resolve(here,'public/collection-icons.png'),resolve(outDir,'collection-icons.png'))}
+    closeBundle(){
+      for(const file of ['collection-icons.png','favicon.svg','robots.txt','tdmrep.json']){
+        copyFileSync(resolve(here,'public',file),resolve(outDir,file))
+      }
+    }
   }]
  }
 })

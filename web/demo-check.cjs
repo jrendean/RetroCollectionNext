@@ -4,7 +4,7 @@ const root=path.resolve(measure?'work/demo-coverage':'work/public-demo')
 const config=JSON.parse(fs.readFileSync(root+'/staticwebapp.config.json','utf8'))
 // Serve the exact bytes checked below. Request paths never become filesystem paths.
 const assets=new Map()
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.png':'image/png','.jpg':'image/jpeg'}
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.txt':'text/plain','.json':'application/json'}
 const server=http.createServer((req,res)=>{
   const url=new URL(req.url,'http://localhost')
   const asset=assets.get(url.pathname)
@@ -30,13 +30,20 @@ const {createCoverageMap}=require('istanbul-lib-coverage')
 const map=createCoverageMap({})
 const policy=config.globalHeaders['Content-Security-Policy']
 assert.match(policy,/connect-src 'none'/)
+assert.match(config.globalHeaders['X-Robots-Tag'],/noindex/)
+assert.equal(config.globalHeaders['TDM-Reservation'],'1')
+assert(config.routes.some(r=>r.route==='/.well-known/tdmrep.json'&&r.rewrite==='/tdmrep.json'))
+assert(config.routes.some(r=>r.route==='/favicon.ico'&&r.redirect==='/favicon.svg'))
+for(const file of ['favicon.svg','robots.txt','tdmrep.json']){
+  assert.deepEqual(fs.readFileSync(path.join(root,file)),fs.readFileSync('web/public/'+file))
+}
 assert.match(policy,/frame-ancestors 'none'/)
 for(const entry of fs.readdirSync(root,{recursive:true,withFileTypes:true})){
   if(entry.isDirectory())continue
   assert(entry.isFile(),'Only regular assets can ship')
   const file=path.join(entry.parentPath,entry.name)
   const name=path.relative(root,file).replaceAll('\\','/')
-  assert.match(name,/^(index\.html|staticwebapp\.config\.json|collection-icons\.png|assets\/[\w.-]+\.(js|css)|hardware\/[a-z]+\.jpg)$/)
+  assert.match(name,/^(index\.html|staticwebapp\.config\.json|favicon\.svg|robots\.txt|tdmrep\.json|collection-icons\.png|assets\/[\w.-]+\.(js|css)|hardware\/[a-z]+\.jpg)$/)
   if(name==='staticwebapp.config.json')continue
   const bytes=fs.readFileSync(file)
   assets.set(name==='index.html'?'/':'/'+name,{type:types[path.extname(file)],bytes})
@@ -57,7 +64,7 @@ start(async(browser,base)=>{
   page.on('pageerror',e=>errors.push(e.message))
   page.on('response',r=>{if(r.status()>=400)errors.push('Broken asset '+r.status())})
   page.on('request',r=>{
-    if(r.url()===base+'/hardware/cpu.jpg'&&r.method()==='GET')return
+    if(r.url()===base+'/favicon.svg'&&r.method()==='GET')return
     if(/^(data:|blob:)/.test(r.url())&&r.resourceType()==='image')return
     if(!r.url().startsWith(base+'/')||r.method()!=='GET'||!['image','document','stylesheet','script'].includes(r.resourceType()))errors.push(r.resourceType()+' '+r.url().slice(0,65))
   })
@@ -66,7 +73,12 @@ start(async(browser,base)=>{
   const home=()=>click('RetroCollection home')
   const heading=name=>page.getByRole('heading',{name,exact:true}).waitFor()
   try{
-    await page.goto(base)
+    const landing=await page.goto(base)
+    assert.match(landing.headers()['x-robots-tag'],/noindex/)
+    assert.equal(await page.locator('link[rel="icon"]').getAttribute('href'),'/favicon.svg')
+    assert.match(await page.locator('meta[name=robots]').getAttribute('content'),/nofollow/)
+    await page.getByText('© '+new Date().getFullYear()+' RetroCollection',{exact:true}).waitFor()
+    assert.equal(await page.getByRole('button',{name:'Sign out'}).count(),0)
     await heading('Explore a sample collection')
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
     assert.equal(await page.locator('.try-catalog h1').evaluate(h=>getComputedStyle(h).color),'rgb(255, 255, 255)')

@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#061526">
 <meta name="description" content="Catalog retro computers, games and electronic parts with photos, specifications, installed parts and repair history. Try RetroCollection with a sample catalog.">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="tdm-reservation" content="1">
 <title>RetroCollection · Retro hardware catalog</title>
 <style>
 *{box-sizing:border-box}
@@ -17,11 +20,16 @@ a:focus-visible{outline:3px solid #ffc16f;outline-offset:6px}
 header{background:#081726;border-bottom:1px solid #ffffff20}
 header .wrap,nav,.brand,.signin,.demo,footer .wrap{display:flex;align-items:center}
 header .wrap,footer .wrap{justify-content:space-between}
+footer .wrap{gap:14px;flex-wrap:wrap}
+footer a{white-space:nowrap}
 header .wrap{min-height:78px}
 .brand{gap:13px;font-size:23px;font-weight:720;letter-spacing:-1.1px}
 .brand b{color:var(--mint);font-weight:inherit}
-.terminal{position:relative;border:3px solid var(--mint);border-radius:6px;width:34px;height:26px;display:grid;place-content:center;margin-bottom:4px;color:var(--mint);font:bold 17px/1 Consolas,monospace;letter-spacing:-2px;padding-right:3px}
-.terminal:after{content:"";position:absolute;bottom:-8px;height:5px;width:11px;left:9px;background:var(--mint);box-shadow:0 2px 0 -1px var(--mint)}
+.terminal{width:34px;height:34px}
+nav form{margin:0}
+nav button{font:inherit;background:none;color:inherit;border:0;cursor:pointer;padding:12px 0}
+nav button:hover{color:var(--mint)}
+nav button:focus-visible{outline:3px solid #ffc16f;outline-offset:3px}
 nav{gap:32px;font-size:15px;font-weight:550}
 nav a:not(.signin){color:#dce5ec}
 .signin{gap:10px;padding:11px 20px;border:1px solid #879ba8;border-radius:9px}
@@ -84,16 +92,21 @@ footer a{color:var(--mint);font-weight:600}
  h3{margin-top:15px}
 }
 @media(max-width:535px){nav>a:first-child{display:none}.terminal{transform:scale(.9);transform-origin:left}.brand{gap:5px}.signin{padding-inline:12px}}
+@media(max-width:535px){
+ header:has(form) .brand>span{display:none}
+ header:has(form) nav{gap:16px}
+}
 @media(max-width:359px){.brand{font-size:17px}.signin{padding:10px;gap:7px}h1{font-size:9.65vw}}
 </style>
 </head>
 <body>
 <header>
   <div class="wrap">
-    <a class="brand" href="/" aria-label="RetroCollection home"><span class="terminal" aria-hidden="true">&gt;_</span><span>Retro<b>Collection</b></span></a>
+    <a class="brand" href="/" aria-label="RetroCollection home"><img class="terminal" src="/favicon.svg" width="34" height="34" alt=""><span>Retro<b>Collection</b></span></a>
     <nav aria-label="Main">
       <a href="#features">Features</a>
-      <a class="signin" href="/catalog" aria-label="Sign in to the owner's catalog"><span class="lock" aria-hidden="true"></span>Sign in</a>
+      <a class="signin" href="/catalog" aria-label="{{account}} · Owner access"><span class="lock" aria-hidden="true"></span>{{account}}</a>
+      {{logout}}
     </nav>
   </div>
 </header>
@@ -129,6 +142,6 @@ footer a{color:var(--mint);font-weight:600}
     </div>
   </section>
 </main>
-<footer><div class="wrap"><span>RetroCollection</span><a href="https://demo.retrocollection.app/">Try the demo →</a></div></footer>
+<footer><div class="wrap"><span>© {{year}} RetroCollection</span><a href="https://demo.retrocollection.app/">Try the demo →</a></div></footer>
 </body>
 </html>

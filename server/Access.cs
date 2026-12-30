@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Azure.Core;
 using Azure.Identity;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -23,6 +24,10 @@ public static class Access
         var expected=OwnerCatalog.Configured(builder.Configuration);
         var client=Need("Client");
         var identity=Identity(builder.Configuration);
+        builder.Services.AddAntiforgery(options=>{
+            options.Cookie.Name="__Host-RetroForm";
+            options.Cookie.SecurePolicy=CookieSecurePolicy.Always;
+        });
         builder.Services.AddAuthentication(opts=>{
             opts.DefaultScheme=CookieAuthenticationDefaults.AuthenticationScheme;
             opts.DefaultChallengeScheme=OpenIdConnectDefaults.AuthenticationScheme;
@@ -38,6 +43,7 @@ public static class Access
             opt.ClientId=client;
             opt.ResponseType=OpenIdConnectResponseType.Code;
             opt.UsePkce=true;
+            opt.Prompt="login"; // Closing a catalog session must require an explicit next sign-in.
             opt.MapInboundClaims=false;
             opt.SaveTokens=false;
             opt.DisableTelemetry=true;
@@ -124,6 +130,8 @@ public static class Access
             var req=ctx.Request;
             var res=ctx.Response;
             res.Headers.CacheControl="no-store";
+            res.Headers["X-Robots-Tag"]="noindex, nofollow, noarchive, nosnippet, noimageindex";
+            res.Headers["TDM-Reservation"]="1";
             res.Headers.XContentTypeOptions="nosniff";
             res.Headers["Referrer-Policy"]="no-referrer";
             res.Headers["Permissions-Policy"]="camera=(self), microphone=(), geolocation=()";
@@ -143,7 +151,9 @@ public static class Access
                 res.Headers.StrictTransportSecurity="max-age=31536000";
             }
             if(!HttpMethods.IsGet(req.Method)&&!HttpMethods.IsHead(req.Method)&&
-               !(req.Path=="/signin-oidc"&&!local)&&req.Headers["X-Retro"]!="capture"){
+               !(req.Path=="/signin-oidc"&&!local)&&
+               !(req.Path=="/sign-out"&&!local&&HttpMethods.IsPost(req.Method)&&req.HasFormContentType)&&
+               req.Headers["X-Retro"]!="capture"){
                 res.StatusCode=403;return;
             }
             await next();
@@ -152,19 +162,26 @@ public static class Access
             var expected=OwnerCatalog.Configured(app.Configuration);
             app.UseAuthentication();
             app.Use(async (ctx,next)=>{
-                if(ctx.User.Identity?.IsAuthenticated==true){
-                    // Re-check cookies issued before an owner configuration change.
-                    if(OwnerCatalog.Authorize(ctx.User,expected)==null){ctx.Response.StatusCode=403;return;}
-                    if(ctx.Request.Path=="/catalog"){ctx.Response.Redirect("/");return;}
-                    await next();
+                var owner=ctx.User.Identity?.IsAuthenticated==true;
+                // Re-check both tenant and object on every signed request, even with an old cookie.
+                if(owner&&OwnerCatalog.Authorize(ctx.User,expected)==null){
+                    ctx.Response.StatusCode=403;
+                    return;
                 }
-                else if(Welcome.PublicFile(ctx.Request) is { } page){
-                    ctx.Response.Headers.ContentSecurityPolicy="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+                if(Welcome.PublicFile(ctx,owner) is { } page){
+                    ctx.Response.Headers.ContentSecurityPolicy="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
                     await page.ExecuteAsync(ctx);
                 }
-                else if(ctx.Request.Path.StartsWithSegments("/api"))ctx.Response.StatusCode=401;
-                else if(ctx.Request.Path=="/catalog")await ctx.ChallengeAsync(new AuthenticationProperties{RedirectUri="/"});
-                else await ctx.ChallengeAsync();
+                else if(owner)await next();
+                else if(ctx.Request.Path.StartsWithSegments("/api")||ctx.Request.Path=="/sign-out")
+                    ctx.Response.StatusCode=401;
+                else await ctx.ChallengeAsync(new AuthenticationProperties{RedirectUri="/catalog"});
+            });
+            app.MapPost("/sign-out",async (HttpContext ctx,IAntiforgery antiforgery)=>{
+                // Check the script-free form token against the already authenticated owner.
+                if(!await antiforgery.IsRequestValidAsync(ctx))return Results.StatusCode(403);
+                await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                return Results.Redirect("/");
             });
             app.MapPost("/api/logout",async (HttpContext ctx)=>{
                 await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);

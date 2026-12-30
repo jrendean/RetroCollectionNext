@@ -85,7 +85,7 @@ dd{margin:0;font-weight:600}
 .save{margin-top:18px}
 @media(max-width:1060px){
  .nav-inner{gap:10px}
- .mast button.wordmark{margin-right:6px}
+ .mast .wordmark{margin-right:6px}
  .mast nav button{padding:10px}
  .mast nav svg{display:none}
  .collection-grid{gap:18px}
@@ -109,7 +109,7 @@ dd{margin:0;font-weight:600}
  main,.nav-inner{width:92%}
  main{padding-top:26px}
  .nav-inner{min-height:66px;flex-wrap:wrap;gap:8px;padding-block:10px}
- .mast button.wordmark{font-size:18px;margin-right:auto;gap:9px}
+ .mast .wordmark{font-size:18px;margin-right:auto;gap:9px}
  .logomark{transform:scale(.85)}
  .mast .icon{width:36px}
  .small-search{display:inline-flex}
@@ -169,7 +169,7 @@ dd{margin:0;font-weight:600}
  .layout>*{min-width:0}
 }
 @media(max-width:367px){
- .mast button.wordmark{font-size:16px;gap:6px}
+ .mast .wordmark{font-size:16px;gap:6px}
  .nav-inner{gap:4px}
  .category-info{padding:10px}
  .category-info strong{font-size:15px}
