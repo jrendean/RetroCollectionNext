@@ -12,13 +12,19 @@ A successful main run produces a release ZIP. The production job checks the curr
 
 ## Public home and private catalog
 
-Signed-out visitors at [RetroCollection](https://retrocollection.app/) see a self-contained introduction and four embedded illustrations. **Try the demo** opens the separate browser sandbox. **Sign in** goes to the fixed `/catalog` path, which starts Microsoft sign-in and returns to `/`. An authenticated owner opens the catalog directly there. Keep the Entra tenant and object checks ahead of the private site, APIs, exports and photos. The trusted local Aspire trial still opens directly into the catalog.
+[RetroCollection](https://retrocollection.app/) stays on the public welcome page for both visitors and the owner. **Try the demo** opens the separate sample catalog. **Sign in** opens [the owner catalog](https://retrocollection.app/catalog) through the tenant's Microsoft sign-in. Only the configured tenant and owner object ID in the verified identity are accepted. New sign-ins always return to the fixed `/catalog` route. The same URL opens the inventory directly with a valid owner cookie. The trusted Aspire trial still opens the local inventory at `/`.
+
+The catalog’s left menu contains collection, system and backup commands. The monitor wordmark links back to the website. The right account button uses the owner’s Microsoft display name and initials. **Sign out** ends this site's session and returns to the landing page. Other Microsoft apps retain their sessions. The next visit to the signed-out catalog requires explicit Microsoft sign-in. The owner can also sign out on the landing page.
+
+Both sites use the same monitor icon and publish a site-wide exclusion in `/robots.txt`, HTML robots directives, `X-Robots-Tag` response headers and a text and data mining reservation at `/.well-known/tdmrep.json`. These requests depend on client cooperation. Content already indexed may require a search engine removal request. Public resources can still be copied. Owner verification protects every hosted private asset, original, export and API.
 
 Search by catalog number to find a particular copy. Select the item and open **History** to see its catalog ID. Cards and lists use human-readable labels.
 
 ## Interactive public demo
 
 [Try the demo](https://demo.retrocollection.app/) in a fresh tab. It starts with fictional items. Reset demo restores those examples. Edits and reduced photo previews live in sessionStorage on the demo origin. Reload keeps changes. Close the tab or reset before sharing a device. Browser storage limits apply. Research uses fixed fictional examples, and the demo omits private backups, restore and account operations.
+
+The browser demo and App Service use the same `web/public/favicon.svg`, `robots.txt` and `tdmrep.json`. Check their contents, the legacy `/favicon.ico` fallback, the rendered copyright and both sites’ response headers after a release. The Free demo has a locked Static Web Apps configuration. For an approved policy file update, limit the configuration update window to the reviewed main release and re-lock as soon as the new policy is installed. Confirm the resulting public headers and existing API denial. A normal code-only deploy keeps the configuration lock.
 
 Both builds enter through `web/src/main.tsx` and reuse collection policy, validation, editors, navigation and all collection views. Only the demo build substitutes `web/demo/transport.ts` for the authenticated HTTP transport. Add new operations to both implementations and extend the same Playwright journey in `web/catalog-flow.cjs` when changing inventory behavior. The demo has no API or sign-in dependency. Keep fixtures and pictures intentionally synthetic. Never copy a backup into the static tree.
 

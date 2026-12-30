@@ -86,6 +86,9 @@
   </Folder>
   <Folder Name="/web/public/">
     <File Path="web/public/collection-icons.png" />
+    <File Path="web/public/favicon.svg" />
+    <File Path="web/public/robots.txt" />
+    <File Path="web/public/tdmrep.json" />
   </Folder>
   <Folder Name="/web/src/">
     <File Path="web/src/Choice.tsx" />

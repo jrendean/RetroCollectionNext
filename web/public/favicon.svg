@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 32 32">
+  <title>RetroCollection</title>
+  <path d="M12 23h8v5h-8zM7 28h18v3H7z" fill="#96f0d7"/>
+  <rect x="1" y="1" width="30" height="24" rx="5" fill="#96f0d7"/>
+  <rect x="4" y="4" width="24" height="18" rx="2.5" fill="#081726"/>
+  <path d="m9 9 5 4-5 4m8 0h6" fill="none" stroke="#96f0d7" stroke-width="2.6" stroke-linecap="square"/>
+</svg>

@@ -1,7 +1,7 @@
 import {preview} from './transport'
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Layers,Boxes,Menu,Search,Plus,Camera,ChevronRight,ArrowLeft,Trash2,LogOut,MapPin,RefreshCw,Package,ArrowRight,X,Library,Download,Upload} from 'lucide-react'
+import {Layers,Boxes,Menu,Search,Plus,Camera,ChevronRight,ChevronDown,ArrowLeft,Trash2,LogOut,MapPin,RefreshCw,Package,ArrowRight,X,Library,Download,Upload} from 'lucide-react'
 import {ItemActions,Records,Stock} from './Records'
 import {ImportBackup} from './ImportBackup'
 import {request} from './media'
@@ -15,6 +15,15 @@ import './collections.css'
 import './forms.css'
 import {DraftContext,canLeave,emptyFilters,useCatalogHistory,type Screen,type DraftState} from './navigation'
 
+function initials(name:string){
+ const parts=name.trim().split(/\s+/)
+ const letters=parts.length>1?[parts[0],parts[parts.length-1]]:parts
+ return letters.map(part=>Array.from(part)[0]).join('').toUpperCase()
+}
+
+const brand=<><img className="logomark" src="/favicon.svg" alt="" width="33" height="33"/>
+  <span>Retro<strong>Collection</strong></span></>
+
 function App(){
  const [screen,setScreen]=useState<Screen>('loading')
  const [browse,setBrowse]=useState(emptyFilters)
@@ -26,7 +35,8 @@ function App(){
  const [group,choose]=useState('')
  const [term,search]=useState('')
  const [index,show]=useState(0)
- const [menu,toggle]=useState(false)
+ const [menu,toggle]=useState<false|'nav'|'account'>(false)
+ const [ownerName,setOwnerName]=useState('')
  const [mobile,find]=useState(false)
  const [busy,setBusy]=useState(false)
  const [error,report]=useState('')
@@ -100,6 +110,7 @@ function App(){
      const [mode,list,past,library]=await Promise.all([request('access'),request('items'),request('archive'),request('models')])
      const access=await mode.json()
      setLocal(access.local)
+     if(!preview)setOwnerName(access.local?'':access.ownerName||'Catalog owner')
      setSandbox(access.sandbox??'')
      setCanExport(access.canExport===true)
      const rows:Item[]=[...await list.json(),...await past.json()]
@@ -109,14 +120,33 @@ function App(){
      fail(e)
    }finally{setBusy(false)}
  }
- useEffect(()=>{void refresh(true)},[])
+ useEffect(()=>{
+   void refresh(true)
+   // A history restore must recheck the owner cookie after sign-out in this or another tab.
+   if(preview)return
+   function revalidate(event:PageTransitionEvent){
+     if(event.persisted)window.location.reload()
+   }
+   window.addEventListener('pageshow',revalidate)
+   return ()=>window.removeEventListener('pageshow',revalidate)
+ },[])
  useEffect(()=>{
    if(!menu)return
-   const outside=(e:Event)=>{if(!(e.target as Element).closest('.popup'))toggle(false)}
-   const escape=(e:KeyboardEvent)=>{if(e.key==='Escape')toggle(false)}
+   const popup=menu==='nav'?'.nav-popup':'.account'
+   const outside=(e:Event)=>{if(e.target instanceof Element&&!e.target.closest(popup))toggle(false)}
+   const escape=(e:KeyboardEvent)=>{
+     if(e.key!=='Escape')return
+     toggle(false)
+     document.querySelector<HTMLButtonElement>(popup+' button')?.focus()
+   }
    document.addEventListener('pointerdown',outside)
+   document.addEventListener('focusin',outside)
    document.addEventListener('keydown',escape)
-   return ()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape)}
+   return ()=>{
+     document.removeEventListener('pointerdown',outside)
+     document.removeEventListener('focusin',outside)
+     document.removeEventListener('keydown',escape)
+   }
  },[menu])
  function update(d:Item){
    setItems(previous=>[d,...previous.filter(x=>x.id!==d.id)].sort((a,b)=>b.id.localeCompare(a.id,undefined,{numeric:true})))
@@ -144,8 +174,13 @@ function App(){
    }catch(e){fail(e)}finally{setBusy(false)}
  }
  async function logout(){
-    if(preview)return
-    try{await request('logout',{method:'POST'});draft.current.dirty=false;window.location.replace('https://login.microsoftonline.com/common/oauth2/v2.0/logout')}catch(e){fail(e)}
+    if(preview||local||busy)return
+    setBusy(true)
+    try{
+      await request('logout',{method:'POST'})
+      draft.current.dirty=false
+      window.location.replace('/')
+    }catch(e){setBusy(false);fail(e)}
  }
  function query(value:string){
    if(screen!=='inventory'&&!leave())return
@@ -166,9 +201,25 @@ function App(){
  </aside>}
  <header className="mast">
   <div className="nav-inner">
-    <button className="wordmark" disabled={!connected||busy} onClick={home} aria-label="RetroCollection home">
-      <span className="logomark" aria-hidden="true"><span>&gt;_</span></span><span>Retro<strong>Collection</strong></span>
-    </button>
+    {connected&&<div className="popup nav-popup">
+        <button className="icon menu-switch" aria-label="Navigation menu" disabled={busy} aria-expanded={menu==='nav'} onClick={()=>toggle(menu==='nav'?false:'nav')}><Menu/></button>
+        {menu==='nav'&&<div className="flyout">
+         <button onClick={home}><Layers/>Collections</button>
+         <button onClick={()=>view('')}><Boxes/>Inventory</button>
+         <button onClick={build}><Package/>Create system</button>
+         <small>Collections</small>
+         {filters.map(c=><button key={c} onClick={()=>view(c)}>{c}<ChevronRight/></button>)}
+         <hr/>
+         <button onClick={()=>{if(leave()){go('models');void refresh()}}}><Library/>Shared models</button>
+         <button onClick={()=>{if(leave()){go('archive');void refresh()}}}><Trash2/>Archive &amp; trash</button>
+         <button onClick={()=>{toggle(false);void refresh()}}><RefreshCw/>Refresh catalog</button>
+         {canExport&&<button onClick={()=>{toggle(false);backup.current?.showModal()}}><Download/>Export catalog</button>}
+         {!preview&&local&&canExport&&<button onClick={()=>{if(leave()){toggle(false);restore.current?.showModal()}}}><Upload/>Import backup</button>}
+        </div>}
+      </div>}
+    {!preview&&ownerName?
+      <a className="wordmark" href="/" aria-label="RetroCollection home" title="Back to the landing page">{brand}</a>:
+      <button className="wordmark" disabled={!connected||busy} onClick={home} aria-label="RetroCollection home">{brand}</button>}
     {connected&&<>
       <nav aria-label="Main">
         <button disabled={busy} aria-pressed={screen==='home'} onClick={home}><Layers/>Collections</button>
@@ -182,23 +233,20 @@ function App(){
       </div>
       <button className="icon small-search" aria-label="Show search" disabled={busy} onClick={()=>{find(!mobile);toggle(false);if(!mobile)requestAnimationFrame(()=>ref.current?.focus())}}><Search/></button>
       <button className="primary new-item" aria-label="Add item" disabled={busy} onClick={()=>add(screen==='inventory'?group:'')}><Plus/><span>Add item</span></button>
-      <div className="popup">
-        <button className="icon menu-switch" aria-label="Navigation menu" disabled={busy} aria-expanded={menu} onClick={()=>toggle(!menu)}><Menu/></button>
-        {menu&&<div className="flyout">
-         <button onClick={home}><Layers/>Collections</button>
-         <button onClick={()=>view('')}><Boxes/>Inventory</button>
-         <button onClick={build}><Package/>Create system</button>
-         <small>Collections</small>
-         {filters.map(c=><button key={c} onClick={()=>view(c)}>{c}<ChevronRight/></button>)}
-         <hr/>
-         <button onClick={()=>{if(leave()){go('models');void refresh()}}}><Library/>Shared models</button>
-         <button onClick={()=>{if(leave()){go('archive');void refresh()}}}><Trash2/>Archive &amp; trash</button>
-         <button onClick={()=>{toggle(false);void refresh()}}><RefreshCw/>Refresh catalog</button>
-         {canExport&&<button onClick={()=>{toggle(false);backup.current?.showModal()}}><Download/>Export catalog</button>}
-         {!preview&&local&&canExport&&<button onClick={()=>{if(leave()){toggle(false);restore.current?.showModal()}}}><Upload/>Import backup</button>}
-         {!preview&&!local&&<button onClick={()=>{if(leave())void logout()}}><LogOut/>Sign out</button>}
+      {!preview&&ownerName&&<div className="popup account">
+        <button className="account-toggle" aria-label={'Account menu for '+ownerName}
+          disabled={busy} aria-expanded={menu==='account'}
+          onClick={()=>toggle(menu==='account'?false:'account')}>
+          <span className="avatar" aria-hidden="true">{initials(ownerName)}</span>
+          <span className="owner-name">{ownerName}</span><ChevronDown/>
+        </button>
+        {menu==='account'&&<div className="flyout account-options">
+          <strong>{ownerName}</strong>
+          <small>Catalog owner</small>
+          <hr/>
+          <button onClick={()=>{toggle(false);if(leave())void logout()}}><LogOut/>Sign out</button>
         </div>}
-      </div>
+      </div>}
     </>}
   </div>
  </header>
@@ -290,6 +338,9 @@ function App(){
       changed={d=>{update(d);void refresh()}}/>
   </>}
  </main>
+ <footer className="site-credit"><span>© {new Date().getFullYear()} RetroCollection</span>
+   {preview&&<a href="https://retrocollection.app/">RetroCollection home</a>}
+ </footer>
  </DraftContext.Provider>
 }
 createRoot(document.getElementById('root')!).render(<App/>)

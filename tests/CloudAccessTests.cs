@@ -131,7 +131,7 @@ public class CloudAccessTests
         });
         await using var app=builder.Build();
         Access.Protect(app,null);
-        app.MapGet("/",()=>"private catalog");
+        app.MapGet("/catalog",()=>"private catalog");
         app.MapGet("/api/drafts",()=>"private");
         app.MapGet("/api/export",()=>"private");
         await app.StartAsync();
@@ -151,6 +151,34 @@ public class CloudAccessTests
         Assert.DoesNotContain("private catalog",html);
         Assert.DoesNotContain("/api/",html);
         Assert.DoesNotContain("<script",html);
+        Assert.Contains("Sign in",html);
+        Assert.DoesNotContain("Sign out",html);
+        Assert.DoesNotContain("{{",html);
+        Assert.Contains($"© {DateTime.UtcNow.Year} RetroCollection",html);
+        Assert.Contains("href=\"/favicon.svg\"",html);
+        Assert.Contains("src=\"/favicon.svg\"",html);
+        Assert.Contains("noindex",welcome.Headers.GetValues("X-Robots-Tag").Single());
+        Assert.Contains("name=\"robots\"",html);
+        Assert.Equal("1",welcome.Headers.GetValues("TDM-Reservation").Single());
+        foreach(var favicon in new[]{"/favicon.ico","/favicon.svg"}){
+            using var icon=await client.GetAsync(favicon);
+            Assert.Equal(HttpStatusCode.OK,icon.StatusCode);
+            Assert.Equal("image/svg+xml",icon.Content.Headers.ContentType!.MediaType);
+            Assert.Contains("<svg",await icon.Content.ReadAsStringAsync());
+            Assert.Contains("noindex",icon.Headers.GetValues("X-Robots-Tag").Single());
+            Assert.False(icon.Headers.Contains("Set-Cookie"));
+        }
+        using var bots=await client.GetAsync("/robots.txt");
+        Assert.Equal("text/plain",bots.Content.Headers.ContentType!.MediaType);
+        var rules=await bots.Content.ReadAsStringAsync();
+        Assert.Contains("User-agent: *",rules);
+        Assert.Contains("Disallow: /",rules);
+        Assert.DoesNotContain("Allow:",rules);
+        using var rights=await client.GetAsync("/.well-known/tdmrep.json");
+        Assert.Equal("application/json",rights.Content.Headers.ContentType!.MediaType);
+        using var policy=System.Text.Json.JsonDocument.Parse(await rights.Content.ReadAsStringAsync());
+        Assert.Equal("/",policy.RootElement[0].GetProperty("location").GetString());
+        Assert.Equal(1,policy.RootElement[0].GetProperty("tdm-reservation").GetInt32());
         using var head=await client.SendAsync(new HttpRequestMessage(HttpMethod.Head,"/"));
         Assert.Equal(HttpStatusCode.OK,head.StatusCode);
         Assert.Empty(await head.Content.ReadAsByteArrayAsync());
@@ -161,7 +189,7 @@ public class CloudAccessTests
             Assert.Equal("image/jpeg",picture.Content.Headers.ContentType!.MediaType);
             Assert.True((await picture.Content.ReadAsByteArrayAsync()).Length>1000);
         }
-        foreach(var path in new[]{"/index.html","/art/extra.jpg","/art/workbench.jpg/private","/collection-icons.png"}){
+        foreach(var path in new[]{"/catalog/","/catalog/index.html","/favicon.svg/private","/.well-known/private.json","/robots.txt/private","/index.html","/art/extra.jpg","/art/workbench.jpg/private","/collection-icons.png"}){
             Assert.Equal(HttpStatusCode.Redirect,(await client.GetAsync(path)).StatusCode);
         }
         foreach(var path in new[]{"/api/items","/api/access","/api/photos/11111111-1111-1111-1111-111111111111/test.jpg","/api/research"}){
@@ -173,9 +201,15 @@ public class CloudAccessTests
         Assert.Equal(HttpStatusCode.Redirect,alias.StatusCode);
         Assert.Contains("https%3A%2F%2Fcatalog-test.azurewebsites.net%2Fsignin-oidc",alias.Headers.Location!.Query,StringComparison.OrdinalIgnoreCase);
         Assert.Equal(HttpStatusCode.BadRequest,(await client.GetAsync("https://another.azurewebsites.net/")).StatusCode);
+        using var direct=await client.GetAsync("/catalog");
+        Assert.Equal(HttpStatusCode.Redirect,direct.StatusCode);
+        Assert.Equal("login.microsoftonline.com",direct.Headers.Location!.Host);
+        Assert.DoesNotContain("private catalog",await direct.Content.ReadAsStringAsync());
         var login=await client.GetAsync("/catalog?returnUrl=https://untrusted.example/");
         Assert.Equal(HttpStatusCode.Redirect,login.StatusCode);
         Assert.Equal("login.microsoftonline.com",login.Headers.Location!.Host);
+        Assert.Contains("prompt=login",login.Headers.Location.Query);
+        Assert.Contains("noindex",login.Headers.GetValues("X-Robots-Tag").Single());
         Assert.Contains("code_challenge=",login.Headers.Location.Query);
         Assert.Contains("https%3A%2F%2Fexample.org%2Fsignin-oidc",login.Headers.Location.Query,StringComparison.OrdinalIgnoreCase);
         var options=app.Services.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("OpenIdConnect");
@@ -195,12 +229,13 @@ public class CloudAccessTests
         // A correctly protected cookie can still contain an earlier owner's claims.
         var cookies=app.Services.GetRequiredService<IOptionsMonitor<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>>()
             .Get("Cookies");
-        async Task<HttpResponseMessage> AsAccount(string id,string path="/api/export")
+        async Task<HttpResponseMessage> AsAccount(string id,string path="/api/export",HttpContent? form=null,string? antiCookie=null,bool apiLogout=false)
         {
             var principal=new ClaimsPrincipal(new ClaimsIdentity([new Claim("tid",tenant),new Claim("oid",id)],"cookie"));
-            using var message=new HttpRequestMessage(HttpMethod.Get,path);
+            using var message=new HttpRequestMessage(form!=null||apiLogout?HttpMethod.Post:HttpMethod.Get,path){Content=form};
+            if(apiLogout)message.Headers.Add("X-Retro","capture");
             var ticket=cookies.TicketDataFormat.Protect(new AuthenticationTicket(principal,"Cookies"));
-            message.Headers.Add("Cookie",cookies.Cookie.Name+"="+ticket);
+            message.Headers.Add("Cookie",cookies.Cookie.Name+"="+ticket+(antiCookie==null?"":"; "+antiCookie));
             return await client.SendAsync(message);
         }
         using var staleExport=await AsAccount(Guid.NewGuid().ToString());
@@ -208,15 +243,43 @@ public class CloudAccessTests
         Assert.Equal(HttpStatusCode.Forbidden,staleExport.StatusCode);
         Assert.Equal(HttpStatusCode.OK,ownerExport.StatusCode);
 
+        using var foreignLogout=await AsAccount(Guid.NewGuid().ToString(),"/api/logout",apiLogout:true);
+        Assert.Equal(HttpStatusCode.Forbidden,foreignLogout.StatusCode);
         using var staleHome=await AsAccount(Guid.NewGuid().ToString(),"/");
         Assert.Equal(HttpStatusCode.Forbidden,staleHome.StatusCode);
         Assert.DoesNotContain("private catalog",await staleHome.Content.ReadAsStringAsync());
         using var ownerLogin=await AsAccount(owner,"/catalog?returnUrl=https://untrusted.example/");
-        Assert.Equal(HttpStatusCode.Redirect,ownerLogin.StatusCode);
-        Assert.Equal("/",ownerLogin.Headers.Location!.OriginalString);
+        Assert.Equal(HttpStatusCode.OK,ownerLogin.StatusCode);
+        Assert.Equal("private catalog",await ownerLogin.Content.ReadAsStringAsync());
+        Assert.True(ownerLogin.Headers.CacheControl!.NoStore);
+        using var rejected=await AsAccount(Guid.NewGuid().ToString(),"/catalog");
+        Assert.Equal(HttpStatusCode.Forbidden,rejected.StatusCode);
+        Assert.DoesNotContain("private catalog",await rejected.Content.ReadAsStringAsync());
+
         using var home=await AsAccount(owner,"/");
         Assert.Equal(HttpStatusCode.OK,home.StatusCode);
         Assert.True(home.Headers.CacheControl!.NoStore);
-        Assert.Equal("private catalog",await home.Content.ReadAsStringAsync());
+        var signedHome=await home.Content.ReadAsStringAsync();
+        Assert.Contains("Open catalog",signedHome);
+        Assert.Contains("Sign out",signedHome);
+        Assert.DoesNotContain("private catalog",signedHome);
+        Assert.DoesNotContain(owner,signedHome);
+        Assert.DoesNotContain(tenant,signedHome);
+
+        var cookie=home.Headers.GetValues("Set-Cookie").Single(v=>v.StartsWith("__Host-RetroForm=")).Split(';')[0];
+        var start=signedHome.IndexOf("type=\"hidden\"",StringComparison.Ordinal);
+        Assert.True(start>0);
+        var field=signedHome[start..].Split('"');
+        FormUrlEncodedContent Form(string value)=>new(new Dictionary<string,string>{{field[3],value}});
+        using var forged=await AsAccount(owner,"/sign-out",Form("wrong"),cookie);
+        Assert.Equal(HttpStatusCode.Forbidden,forged.StatusCode);
+        using var signOut=await AsAccount(owner,"/sign-out",Form(field[5]),cookie);
+        Assert.Equal(HttpStatusCode.Redirect,signOut.StatusCode);
+        Assert.Equal("/",signOut.Headers.Location!.OriginalString);
+        Assert.Contains(signOut.Headers.GetValues("Set-Cookie"),s=>s.StartsWith("__Host-RetroOwner=;"));
+        using var catalogLogout=await AsAccount(owner,"/api/logout",apiLogout:true);
+        Assert.Equal(HttpStatusCode.NoContent,catalogLogout.StatusCode);
+        Assert.Contains(catalogLogout.Headers.GetValues("Set-Cookie"),s=>s.StartsWith("__Host-RetroOwner=;"));
+        Assert.Equal(HttpStatusCode.Unauthorized,(await client.GetAsync("/api/items")).StatusCode);
     }
 }

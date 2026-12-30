@@ -1,0 +1,3 @@
+# Applies to all paths and agents, including search, scraping and AI crawlers.
+User-agent: *
+Disallow: /

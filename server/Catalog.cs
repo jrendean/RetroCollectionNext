@@ -52,7 +52,7 @@ public sealed class Catalog(DbContextOptions<Catalog> options,IHttpContextAccess
         return base.SaveChangesAsync(acceptAllChangesOnSuccess,cancellationToken);
     }
 
-    private static string Actor(HttpContext ctx)
+    internal static string Actor(HttpContext ctx)
     {
         // The cloud gate has validated the tenant and owner. Never trust an author in a client payload.
         if(ctx.User.Identity?.IsAuthenticated==true){

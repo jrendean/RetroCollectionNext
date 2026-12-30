@@ -9,14 +9,16 @@ dotnet publish server -c Release --no-restore -p:UseAppHost=false -o $folder
 if($LASTEXITCODE){throw 'Publish failed'}
 $assets="$folder/wwwroot"
 if(!(Test-Path "$assets/index.html")){throw 'Missing production web bundle'}
-if((Get-FileHash "$assets/collection-icons.png").Hash -ne (Get-FileHash "web/public/collection-icons.png").Hash){
-    throw 'Unexpected artwork'
+foreach($file in 'collection-icons.png','favicon.svg','robots.txt','tdmrep.json'){
+    if((Get-FileHash "$assets/$file").Hash -ne (Get-FileHash "web/public/$file").Hash){
+        throw "Unexpected public file: $file"
+    }
 }
 $folderPath=(Resolve-Path $folder).Path
 foreach($file in Get-ChildItem $folder -Recurse -File -Force){
     $relative=$file.FullName.Substring($folderPath.Length+1).Replace('\','/')
     if($relative.StartsWith('wwwroot/')){
-        if($relative -notmatch '^wwwroot/(collection-icons\.png|(index\.html|assets/index-[a-zA-Z0-9_-]+\.(css|js))(\.(gz|br))?)$'){
+        if($relative -notmatch '^wwwroot/(collection-icons\.png|(favicon\.svg|robots\.txt|tdmrep\.json|index\.html|assets/index-[a-zA-Z0-9_-]+\.(css|js))(\.(gz|br))?)$'){
             throw "Unexpected asset $relative"
         }
         if($relative.EndsWith('.js') -and (Select-String -SimpleMatch '__coverage__' -Quiet -Path $file.FullName)){
