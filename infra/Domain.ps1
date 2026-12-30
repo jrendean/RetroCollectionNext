@@ -56,9 +56,10 @@ $handler.AllowAutoRedirect=$false
 $client=[Net.Http.HttpClient]::new($handler)
 try{
     foreach($origin in @("https://$domain",$original)){
-        $login=$client.GetAsync("$origin/").GetAwaiter().GetResult()
+        $welcome=$client.GetAsync("$origin/").GetAwaiter().GetResult()
+        $login=$client.GetAsync("$origin/catalog").GetAwaiter().GetResult()
         $api=$client.GetAsync("$origin/api/drafts").GetAwaiter().GetResult()
-        if([int]$login.StatusCode -ne 302 -or $login.Headers.Location.Host -ne 'login.microsoftonline.com' -or
+        if([int]$welcome.StatusCode -ne 200 -or [int]$login.StatusCode -ne 302 -or $login.Headers.Location.Host -ne 'login.microsoftonline.com' -or
           ![uri]::UnescapeDataString($login.Headers.Location.Query).Contains("redirect_uri=$origin/signin-oidc") -or
           [int]$api.StatusCode -ne 401){throw "Check TLS and sign-in for $origin."}
         Write-Host "Verified $origin HTTPS, callback and unauthorized API response."

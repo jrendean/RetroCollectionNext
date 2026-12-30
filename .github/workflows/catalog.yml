@@ -130,7 +130,13 @@ jobs:
             base="https://$host"
             curl --fail --retry 8 --retry-all-errors --max-time 15 --silent --show-error "$base/healthz" -o /dev/null
             test "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "$base/healthz")" = 200
-            curl -sS --max-time 30 -o /dev/null -w '%{redirect_url}' "$base/" | grep -qi '^https://login\.microsoftonline\.com/'
+            curl -fsS --max-time 30 "$base/" -o welcome.html
+            grep -q 'href="https://demo.retrocollection.app/"' welcome.html
+            grep -q 'href="/catalog"' welcome.html
+            curl -fsS --max-time 30 "$base/art/workbench.jpg" -o /dev/null
+            for path in catalog index.html; do
+              curl -sS --max-time 30 -o /dev/null -w '%{redirect_url}' "$base/$path" | grep -qi '^https://login\.microsoftonline\.com/'
+            done
             for path in items export photos/11111111-1111-1111-1111-111111111111/test.jpg research; do
               test "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "$base/api/$path")" = 401
             done

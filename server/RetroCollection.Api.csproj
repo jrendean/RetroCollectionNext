@@ -5,6 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Welcome/index.html;Welcome/*.jpg" LogicalName="Welcome.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="RetroCollection.Tests" />
     <None Include="packages.lock.json" />
     <EmbeddedResource Include="../web/src/collection-rules.json" LogicalName="CollectionRules.json" />

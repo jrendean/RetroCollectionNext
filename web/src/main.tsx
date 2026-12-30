@@ -240,7 +240,7 @@ function App(){
     <EditItem models={models} key={sequence} item={adding} items={items} lock={setBusy} saved={d=>{commit(d,'Item added');if(d.modelId||record?.modelId)void refresh()}} cancel={back}/>
   </>}
   {screen==='edit'&&record&&<>
-    <div className="page-title"><h1>Edit item</h1><small>{record.id}</small></div>
+    <div className="page-title"><h1>Edit item</h1></div>
     <EditItem models={models} item={record} items={items} lock={setBusy} cancel={back} saved={d=>{commit(d,'Details saved');if(d.modelId||record?.modelId)void refresh()}}/>
   </>}
   {screen==='photos'&&record&&<div className="box edit-shots">
@@ -257,7 +257,7 @@ function App(){
       {record.photos.length?<Gallery photos={record.photos} index={index} select={show}/>:<><div className={'detail-art color-'+collections.indexOf(record.collection)}><Thumbnail item={record}/></div><p>No photos yet.</p></>}
      </section>
      <section className="sheet description">
-      <small>{[record.collection,record.itemType,record.id].filter(Boolean).join(' · ')}</small>
+      <small>{[record.collection,record.itemType].filter(Boolean).join(' · ')}</small>
       <h1>{nameOf(record)}</h1>
       <div className="row">{!isComponent(record.collection)&&<span className="flag">{record.details.condition}</span>}<small>Qty {record.details.quantity}</small></div>
       {record.details.reviewReason&&<div className="review-panel">

@@ -70,6 +70,7 @@ start(async(browser,base)=>{
     await heading('Explore a sample collection')
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
     assert.equal(await page.locator('.try-catalog h1').evaluate(h=>getComputedStyle(h).color),'rgb(255, 255, 255)')
+    assert.doesNotMatch(await page.locator('main').innerText(),/RC-\d+/)
     await require('./catalog-flow.cjs')(page)
     await click('Adjust stock')
     const total=page.locator('.stock-tools p')

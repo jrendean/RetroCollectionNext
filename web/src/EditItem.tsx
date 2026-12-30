@@ -215,7 +215,7 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
     {!common&&reusable.length>0&&<details><summary>Reuse an existing model</summary>
       <p>Copy model specifications and references. This replaces the model fields in this form only.</p>
       <select aria-label="Copy model" value="" onChange={e=>reuse(e.target.value)}><option value="">Select a model</option>
-        {reusable.map(x=><option value={x.id} key={x.id}>{nameOf(x)} · {x.id}</option>)}</select>
+        {reusable.map(x=><option value={x.id} key={x.id}>{[nameOf(x),x.details.serial,x.location].filter(Boolean).join(' · ')}</option>)}</select>
     </details>}
     <div className="fields">
      {Object.entries(textFields).map(([k,label])=>k==='manufacturer'?

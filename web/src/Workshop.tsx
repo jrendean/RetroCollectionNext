@@ -8,7 +8,7 @@ import {request} from './media'
 type Link={items:Item[];open:(d:Item)=>void}
 const options=(values:string[])=>[...new Set(values.filter(Boolean))].sort().map(v=><option key={v}>{v}</option>)
 function Summary({item}:{item:Item}){
-  return <><strong>{nameOf(item)}</strong><small>{item.id} · {item.itemType} {item.slot&&' · '+item.slot}</small></>
+  return <><strong>{nameOf(item)}</strong><small>{item.itemType}{item.details.serial&&' · '+item.details.serial} {item.slot&&' · '+item.slot}</small></>
 }
 
 import {Choice,choices} from './Choice'
@@ -34,7 +34,7 @@ function PartChoice({item,checked,locked,busy,grid,installed,toggle}:{
  item:Item;checked:boolean;locked:boolean;busy:boolean;grid:boolean;installed:Item[];toggle:()=>void
 }){
  const specs=Object.values(item.details.specs).filter(Boolean).slice(0,2).join(' · ')
- return <label className={'partrow build-part'+(grid?' item-card':'')+(checked?' picked':'')+(locked?' locked':'')}>
+ return <label data-item-id={item.id} className={'partrow build-part'+(grid?' item-card':'')+(checked?' picked':'')+(locked?' locked':'')}>
    <input type="checkbox" disabled={busy||locked} checked={checked} onChange={toggle}/>
    <span className={'item-image color-'+collections.indexOf(item.collection)}><Thumbnail item={item}/></span>
    <span className="part-description">
@@ -116,8 +116,8 @@ export function Build({items,cancel,done,initial}:{initial?:string;items:Item[];
         {drives>0&&<p>{drives} {drives===1?'drive':'drives'} · Check bays, power and controller connections.</p>}
         <div className="build-items">
           {parts.map(d=><div key={d.id} className={d.parentId?'attached':''}>
-            <span>{nameOf(d)}<small>{d.id} {d.parentId&&'on '+d.parentId}</small></span>
-            {!d.parentId&&<button className="link" disabled={busy} aria-label={'Remove '+d.id+' from build'}
+            <span><Summary item={d}/></span>
+            {!d.parentId&&<button className="link" disabled={busy} aria-label={'Remove '+nameOf(d)+' from build'}
               onClick={()=>pick(selected.filter(x=>x!==d))}>Remove</button>}
           </div>)}
         </div>
@@ -135,9 +135,10 @@ type Metadata={createdUtc:string;createdBy?:string;modifiedUtc?:string;modifiedB
   completed:number;failed:number;simulated:number;lastAppliedUtc?:string}
 const localTime=(stamp:string)=>new Date(stamp.endsWith('Z')?stamp:stamp+'Z').toLocaleString()
 
-function Provenance({info}:{info:Metadata}){
+function Provenance({info,id}:{info:Metadata;id:string}){
  const ai=info.completed>0?`${info.completed} completed`: 'No completed AI lookup recorded'
  return <dl className="provenance" aria-label="Record information">
+   <div><dt>Catalog ID</dt><dd>{id}</dd></div>
    <div><dt>Created</dt><dd>{localTime(info.createdUtc)} · {info.createdBy??'Unknown creator'}</dd></div>
    <div><dt>Last modified</dt><dd>{info.modifiedUtc?
      localTime(info.modifiedUtc)+' · '+(info.modifiedBy??'Unknown editor'):
@@ -210,11 +211,11 @@ export function Workshop({item,items,open,changed,readOnly=false}:Link&{item:Ite
   <h3>{install?(self?'Install this item in another assembly':'Install part'):'Remove '+nameOf(part)+'?'}</h3>
   {install?<>
     <label>{self?'Destination system or board':'Available part'}<select value={target} onChange={e=>choose(e.target.value)}>
-       <option value="">Choose an item</option>{choices.map(x=><option key={x.id} value={x.id}>{nameOf(x)} · {x.id} · {whereabouts(x,items)}</option>)}</select></label>
+       <option value="">Choose an item</option>{choices.map(x=><option key={x.id} value={x.id}>{[nameOf(x),x.details.serial,whereabouts(x,items)].filter(Boolean).join(' · ')}</option>)}</select></label>
     <label>Slot or bay<input maxLength={64} value={slot} placeholder="Optional, e.g. DIMM 1" onChange={e=>setSlot(e.target.value)}/></label>
     {!choices.length&&<p>No available items. Inventory lots must be tracked individually for installation.</p>}
    </>:<>
-    <p>Returns to loose parts. {buildOrder(part).length>0?'These parts stay attached: '+buildOrder(part).map(p=>nameOf(p)+' '+p.id).join(', ')+'.':''}</p>
+    <p>Returns to loose parts. {buildOrder(part).length>0?'These parts stay attached: '+buildOrder(part).map(nameOf).join(', ')+'.':''}</p>
     <label>Move to · optional<input list="shelves" value={location} maxLength={100} onChange={e=>setLocation(e.target.value)} placeholder="Shelf, bin or workbench"/></label>
     <datalist id="shelves">{options(['Workbench','Shelf A',...items.map(x=>x.location)])}</datalist>
    </>}
@@ -224,7 +225,7 @@ export function Workshop({item,items,open,changed,readOnly=false}:Link&{item:Ite
  return <section className="box assembly">
   {!readOnly&&<div className="tabs"><button aria-pressed={!history} onClick={()=>show(false)}>Installed parts ({installed.length})</button>
    <button onClick={()=>{start(undefined,false);show(true)}} aria-pressed={history}><History/>History</button></div>}
-  {history?<>{metadata&&<Provenance info={metadata}/>}{readOnly?<h2>History</h2>:<><label>Test, repair or maintenance note<textarea maxLength={1200} value={note} rows={2} onChange={e=>setNote(e.target.value)}/></label>
+  {history?<>{metadata&&<Provenance info={metadata} id={item.id}/>}{readOnly?<h2>History</h2>:<><label>Test, repair or maintenance note<textarea maxLength={1200} value={note} rows={2} onChange={e=>setNote(e.target.value)}/></label>
     <button disabled={busy||!note.trim()} onClick={addNote}>Log activity</button></>}
     {events.map((event,i)=><div className="block" key={i}><small>{localTime(event.createdUtc)}{event.actor&&' · '+event.actor}</small><p>{event.description}</p></div>)}
   </>:<>

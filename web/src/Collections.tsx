@@ -43,7 +43,7 @@ export function ItemCard({item,open}:{item:Item;open:(d:Item)=>void}){
    <div className={'item-image color-'+collections.indexOf(item.collection)}>
     <Thumbnail item={item}/>
    </div>
-   <span className="caption"><b>{label}</b><small>{item.id} · {item.itemType||item.collection}{isComponent(item.collection)&&' · Qty '+item.details.quantity}</small></span>
+   <span className="caption"><b>{label}</b><small>{item.itemType||item.collection}{isComponent(item.collection)&&' · Qty '+item.details.quantity}</small></span>
  </button>
 }
 
@@ -220,7 +220,7 @@ export function InventoryList({items,open,add,view,group,term,clear,refresh,buil
   </section>:<section className="box list">
     {found.map(d=><button key={d.id} onClick={()=>open(d)}>
       <Thumbnail item={d}/>
-      <span><b>{nameOf(d)} · {d.id}</b>
+      <span><b>{nameOf(d)}</b>
         <small>{[d.collection,d.itemType,!isComponent(d.collection)&&d.details.condition,whereabouts(d,items)].filter(Boolean).join(' · ')}</small>
         {(d.details.reviewReason||d.details.listedOn)&&<small className="item-flags">
           {d.details.reviewReason&&<strong>Needs review</strong>}{d.details.listedOn&&<strong>Listed for sale</strong>}
