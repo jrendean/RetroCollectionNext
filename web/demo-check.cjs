@@ -2,14 +2,19 @@ const http=require('node:http'), fs=require('node:fs'),path=require('node:path')
 const measure=process.argv.includes('--coverage')
 const root=path.resolve(measure?'work/demo-coverage':'work/public-demo')
 const config=JSON.parse(fs.readFileSync(root+'/staticwebapp.config.json','utf8'))
+// Serve the exact bytes checked below. Request paths never become filesystem paths.
+const assets=new Map()
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.png':'image/png','.jpg':'image/jpeg'}
 const server=http.createServer((req,res)=>{
- const url=new URL(req.url,'http://localhost')
- const file=path.resolve(root,'.'+(url.pathname==='/'?'/index.html':url.pathname))
- if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()||!['GET','HEAD'].includes(req.method)||file.endsWith('.json')){
-   console.error('Missing',url.pathname.slice(0,75));res.writeHead(404);res.end();return
- }
- res.writeHead(200,{'Content-Type':({'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.png':'image/png','.jpg':'image/jpeg'})[path.extname(file)],...config.globalHeaders})
- fs.createReadStream(file).pipe(res)
+  const url=new URL(req.url,'http://localhost')
+  const asset=assets.get(url.pathname)
+  if(!asset||!['GET','HEAD'].includes(req.method)){
+    res.writeHead(404)
+    res.end()
+    return
+  }
+  res.writeHead(200,{'Content-Type':asset.type,...config.globalHeaders})
+  res.end(asset.bytes)
 })
 const {launch}=require('./browser.cjs'),assert=require('node:assert/strict')
 const start=async(fn)=>{
@@ -26,12 +31,17 @@ const map=createCoverageMap({})
 const policy=config.globalHeaders['Content-Security-Policy']
 assert.match(policy,/connect-src 'none'/)
 assert.match(policy,/frame-ancestors 'none'/)
-for(const name of fs.readdirSync(root,{recursive:true})){
-  const file=path.join(root,name)
-  if(!fs.statSync(file).isFile())continue
-  assert.match(name.replaceAll('\\','/'),/^(index\.html|staticwebapp\.config\.json|collection-icons\.png|assets\/[\w.-]+\.(js|css)|hardware\/[a-z]+\.jpg)$/)
+for(const entry of fs.readdirSync(root,{recursive:true,withFileTypes:true})){
+  if(entry.isDirectory())continue
+  assert(entry.isFile(),'Only regular assets can ship')
+  const file=path.join(entry.parentPath,entry.name)
+  const name=path.relative(root,file).replaceAll('\\','/')
+  assert.match(name,/^(index\.html|staticwebapp\.config\.json|collection-icons\.png|assets\/[\w.-]+\.(js|css)|hardware\/[a-z]+\.jpg)$/)
+  if(name==='staticwebapp.config.json')continue
+  const bytes=fs.readFileSync(file)
+  assets.set(name==='index.html'?'/':'/'+name,{type:types[path.extname(file)],bytes})
   if(name.endsWith('.js')){
-    const code=fs.readFileSync(file,'utf8')
+    const code=bytes.toString('utf8')
     for(const forbidden of ['/api/','fetch(','login.microsoftonline.com','.blob.core.','127.0.0.1','azurewebsites.net']){
       assert(!code.includes(forbidden),'Private transport in public demo: '+forbidden)
     }
