@@ -24,6 +24,7 @@ public static class Access
         var expected=OwnerCatalog.Configured(builder.Configuration);
         var client=Need("Client");
         var identity=Identity(builder.Configuration);
+        AccountPhoto.Configure(builder.Services);
         builder.Services.AddAntiforgery(options=>{
             options.Cookie.Name="__Host-RetroForm";
             options.Cookie.SecurePolicy=CookieSecurePolicy.Always;
@@ -38,6 +39,11 @@ public static class Access
             opt.Cookie.SecurePolicy=CookieSecurePolicy.Always;
             opt.ExpireTimeSpan=TimeSpan.FromHours(8);
             opt.SlidingExpiration=false;
+            opt.Events.OnSigningOut=ctx=>{
+                var ticket=ctx.HttpContext.Features.Get<IAuthenticateResultFeature>()?.AuthenticateResult?.Properties;
+                AccountPhoto.Forget(ticket,ctx.HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>());
+                return Task.CompletedTask;
+            };
         }).AddOpenIdConnect(opt=>{
             opt.Authority=$"https://login.microsoftonline.com/{tenant}/v2.0";
             opt.ClientId=client;
@@ -52,6 +58,11 @@ public static class Access
             opt.Scope.Clear();
             opt.Scope.Add("openid");
             opt.Scope.Add("profile");
+            opt.Events.OnRedirectToIdentityProvider=context=>{
+                if(context.Request.Query["photo"]!="off")
+                    context.ProtocolMessage.Scope+=" "+AccountPhoto.Permission;
+                return Task.CompletedTask;
+            };
             opt.Events.OnAuthorizationCodeReceived=async context=>{
                 // Federated client credential. No Entra password in the image or settings.
                 var proof=await identity.GetTokenAsync(new TokenRequestContext(
@@ -59,15 +70,25 @@ public static class Access
                 context.TokenEndpointRequest!.ClientAssertionType="urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
                 context.TokenEndpointRequest.ClientAssertion=proof.Token;
             };
-            opt.Events.OnTokenValidated=context=>{
-                if(OwnerCatalog.Authorize(context.Principal,expected)==null)
+            opt.Events.OnTokenValidated=async context=>{
+                if(OwnerCatalog.Authorize(context.Principal,expected)==null){
                     context.Fail("This account is not the catalog owner.");
-                return Task.CompletedTask;
+                    return;
+                }
+                await AccountPhoto.Load(context);
             };
             opt.Events.OnRemoteFailure=ctx=>{
                 ctx.HandleResponse();
                 ctx.Response.StatusCode=403;
-                return ctx.Response.WriteAsync("Unable to sign in as the catalog owner.");
+                ctx.Response.ContentType="text/html; charset=utf-8";
+                return ctx.Response.WriteAsync("""
+                    <!doctype html><html lang="en"><meta charset="utf-8">
+                    <meta name="viewport" content="width=device-width,initial-scale=1">
+                    <title>Sign in · RetroCollection</title>
+                    <p>Unable to sign in as the catalog owner.</p>
+                    <p>If Microsoft blocked profile photo access, <a href="/catalog?photo=off">sign in with initials only</a>.</p>
+                    <a href="/">Return home</a></html>
+                    """);
             };
         });
         builder.Services.AddAuthorization();
@@ -177,6 +198,7 @@ public static class Access
                     ctx.Response.StatusCode=401;
                 else await ctx.ChallengeAsync(new AuthenticationProperties{RedirectUri="/catalog"});
             });
+            app.MapGet("/api/account-photo",AccountPhoto.Get);
             app.MapPost("/sign-out",async (HttpContext ctx,IAntiforgery antiforgery)=>{
                 // Check the script-free form token against the already authenticated owner.
                 if(!await antiforgery.IsRequestValidAsync(ctx))return Results.StatusCode(403);
