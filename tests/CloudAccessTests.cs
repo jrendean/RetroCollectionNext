@@ -13,6 +13,21 @@ using Microsoft.Extensions.Configuration;
 
 public class CloudAccessTests
 {
+    sealed class ProfileHandler : HttpMessageHandler
+    {
+        public int Calls {get;private set;}
+        public Func<HttpResponseMessage> Respond {get;set;}=()=>new(HttpStatusCode.NotFound);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken cancellation)
+        {
+            Calls++;
+            Assert.Equal(HttpMethod.Get,request.Method);
+            Assert.Equal("https://graph.microsoft.com/v1.0/me/photos/96x96/$value",request.RequestUri!.AbsoluteUri);
+            Assert.Equal("Bearer",request.Headers.Authorization?.Scheme);
+            return Task.FromResult(Respond());
+        }
+    }
+
     [Fact]
     public void OnlyAUniqueValidatedOwnerCanChooseBothStores()
     {
@@ -124,6 +139,8 @@ public class CloudAccessTests
         builder.Configuration["WEBSITE_HOSTNAME"]="catalog-test.azurewebsites.net";
         builder.WebHost.UseTestServer();
         Access.Cloud(builder);
+        var photos=new ProfileHandler();
+        builder.Services.AddHttpClient("owner-photo").ConfigurePrimaryHttpMessageHandler(()=>photos);
         builder.Services.Configure<OpenIdConnectOptions>("OpenIdConnect",options=>{
             options.Configuration=new(){
                 AuthorizationEndpoint="https://login.microsoftonline.com/"+tenant+"/oauth2/v2.0/authorize"
@@ -192,7 +209,7 @@ public class CloudAccessTests
         foreach(var path in new[]{"/catalog/","/catalog/index.html","/favicon.svg/private","/.well-known/private.json","/robots.txt/private","/index.html","/art/extra.jpg","/art/workbench.jpg/private","/collection-icons.png"}){
             Assert.Equal(HttpStatusCode.Redirect,(await client.GetAsync(path)).StatusCode);
         }
-        foreach(var path in new[]{"/api/items","/api/access","/api/photos/11111111-1111-1111-1111-111111111111/test.jpg","/api/research"}){
+        foreach(var path in new[]{"/api/items","/api/account-photo","/api/access","/api/photos/11111111-1111-1111-1111-111111111111/test.jpg","/api/research"}){
             Assert.Equal(HttpStatusCode.Unauthorized,(await client.GetAsync(path)).StatusCode);
         }
         Assert.Equal(HttpStatusCode.BadRequest,(await client.GetAsync("https://untrusted.example/")).StatusCode);
@@ -213,31 +230,73 @@ public class CloudAccessTests
         Assert.Contains("code_challenge=",login.Headers.Location.Query);
         Assert.Contains("https%3A%2F%2Fexample.org%2Fsignin-oidc",login.Headers.Location.Query,StringComparison.OrdinalIgnoreCase);
         var options=app.Services.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("OpenIdConnect");
-        async Task<bool> Reject(string tid,string oid)
+        Assert.False(options.SaveTokens);
+        Assert.Contains("https://graph.microsoft.com/User.Read",Uri.UnescapeDataString(login.Headers.Location.Query));
+        using var initials=await client.GetAsync("/catalog?photo=off");
+        Assert.Equal(HttpStatusCode.Redirect,initials.StatusCode);
+        Assert.DoesNotContain("User.Read",initials.Headers.Location!.Query);
+        async Task<bool> Reject(string tid,string oid,AuthenticationProperties? session=null)
         {
-            var context=new TokenValidatedContext(new DefaultHttpContext(),new AuthenticationScheme(
+            var context=new TokenValidatedContext(new DefaultHttpContext{RequestServices=app.Services},new AuthenticationScheme(
                 "OpenIdConnect",null,typeof(OpenIdConnectHandler)),options,
                 new ClaimsPrincipal(new ClaimsIdentity([new Claim("tid",tid),new Claim("oid",oid)],"id_token")),
-                new AuthenticationProperties());
+                session??new AuthenticationProperties()){
+                TokenEndpointResponse=new(){AccessToken="synthetic"}
+            };
             await options.Events.OnTokenValidated(context);
             return context.Result?.Failure!=null;
         }
         Assert.True(await Reject(tenant,Guid.NewGuid().ToString()));
         Assert.True(await Reject(Guid.NewGuid().ToString(),owner));
+        Assert.Equal(0,photos.Calls);
         Assert.False(await Reject(tenant,owner));
+        Assert.Equal(1,photos.Calls);
 
         // A correctly protected cookie can still contain an earlier owner's claims.
         var cookies=app.Services.GetRequiredService<IOptionsMonitor<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>>()
             .Get("Cookies");
-        async Task<HttpResponseMessage> AsAccount(string id,string path="/api/export",HttpContent? form=null,string? antiCookie=null,bool apiLogout=false)
+        async Task<HttpResponseMessage> AsAccount(string id,string path="/api/export",HttpContent? form=null,string? antiCookie=null,bool apiLogout=false,AuthenticationProperties? session=null)
         {
             var principal=new ClaimsPrincipal(new ClaimsIdentity([new Claim("tid",tenant),new Claim("oid",id)],"cookie"));
             using var message=new HttpRequestMessage(form!=null||apiLogout?HttpMethod.Post:HttpMethod.Get,path){Content=form};
             if(apiLogout)message.Headers.Add("X-Retro","capture");
-            var ticket=cookies.TicketDataFormat.Protect(new AuthenticationTicket(principal,"Cookies"));
+            var ticket=cookies.TicketDataFormat.Protect(new AuthenticationTicket(principal,session,"Cookies"));
             message.Headers.Add("Cookie",cookies.Cookie.Name+"="+ticket+(antiCookie==null?"":"; "+antiCookie));
             return await client.SendAsync(message);
         }
+        const string avatar="/api/account-photo";
+        Assert.Equal(HttpStatusCode.NoContent,(await AsAccount(owner,avatar)).StatusCode);
+        var thumbnail=new byte[]{0xff,0xd8,0x22,0xff,0xd9};
+        HttpResponseMessage Image(byte[] data,string type="image/jpeg")
+        {
+            var result=new HttpResponseMessage(HttpStatusCode.OK){Content=new ByteArrayContent(data)};
+            result.Content.Headers.ContentType=new(type);
+            return result;
+        }
+        foreach(var failure in new Func<HttpResponseMessage>[]{
+            ()=>new(HttpStatusCode.Forbidden),()=>new(HttpStatusCode.Redirect),
+            ()=>Image(thumbnail,"text/html"),()=>Image([0,1,2,3]),()=>Image(new byte[65537]),
+            ()=>throw new TaskCanceledException(),()=>throw new HttpRequestException()
+        }){
+            photos.Respond=failure;
+            var fallback=new AuthenticationProperties();
+            Assert.False(await Reject(tenant,owner,fallback));
+            Assert.Empty(fallback.Items);
+        }
+        photos.Respond=()=>Image(thumbnail);
+        var session=new AuthenticationProperties();
+        Assert.False(await Reject(tenant,owner,session));
+        Assert.Single(session.Items);
+        Assert.Empty(session.GetTokens());
+        Assert.Equal(HttpStatusCode.Forbidden,(await AsAccount(Guid.NewGuid().ToString(),avatar,session:session)).StatusCode);
+        using var image=await AsAccount(owner,avatar,session:session);
+        Assert.Equal(HttpStatusCode.OK,image.StatusCode);
+        Assert.Equal("image/jpeg",image.Content.Headers.ContentType!.MediaType);
+        Assert.True(image.Headers.CacheControl!.NoStore);
+        Assert.Equal(thumbnail,await image.Content.ReadAsByteArrayAsync());
+        Assert.Equal(HttpStatusCode.NoContent,(await AsAccount(owner,avatar)).StatusCode);
+        using var logoutPhoto=await AsAccount(owner,"/api/logout",apiLogout:true,session:session);
+        Assert.Equal(HttpStatusCode.NoContent,(await AsAccount(owner,avatar,session:session)).StatusCode);
         using var staleExport=await AsAccount(Guid.NewGuid().ToString());
         using var ownerExport=await AsAccount(owner);
         Assert.Equal(HttpStatusCode.Forbidden,staleExport.StatusCode);

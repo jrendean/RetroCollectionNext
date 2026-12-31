@@ -1,7 +1,7 @@
 import {preview} from './transport'
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Layers,Boxes,Menu,Search,Plus,Camera,ChevronRight,ChevronDown,ArrowLeft,Trash2,LogOut,MapPin,RefreshCw,Package,ArrowRight,X,Library,Download,Upload} from 'lucide-react'
+import {Layers,Boxes,Menu,Search,Plus,Camera,ChevronRight,ArrowLeft,Trash2,LogOut,MapPin,RefreshCw,Package,ArrowRight,X,Library,Download,Upload} from 'lucide-react'
 import {ItemActions,Records,Stock} from './Records'
 import {ImportBackup} from './ImportBackup'
 import {request} from './media'
@@ -14,6 +14,14 @@ import {Build,Workshop} from './Workshop'
 import './collections.css'
 import './forms.css'
 import {DraftContext,canLeave,emptyFilters,useCatalogHistory,type Screen,type DraftState} from './navigation'
+
+function Avatar({name}:{name:string}){
+ const [unavailable,hide]=useState(false)
+ return <span className="avatar" aria-hidden="true">
+   {initials(name)}
+   {!unavailable&&<img src="/api/account-photo" alt="" onError={()=>hide(true)}/>}
+ </span>
+}
 
 function initials(name:string){
  const parts=name.trim().split(/\s+/)
@@ -237,8 +245,7 @@ function App(){
         <button className="account-toggle" aria-label={'Account menu for '+ownerName}
           disabled={busy} aria-expanded={menu==='account'}
           onClick={()=>toggle(menu==='account'?false:'account')}>
-          <span className="avatar" aria-hidden="true">{initials(ownerName)}</span>
-          <span className="owner-name">{ownerName}</span><ChevronDown/>
+          <Avatar name={ownerName}/>
         </button>
         {menu==='account'&&<div className="flyout account-options">
           <strong>{ownerName}</strong>
