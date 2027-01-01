@@ -122,6 +122,10 @@ async function photos(d:Item,data:FormData){
   const additions=data.getAll('photos').filter(f=>f instanceof File)
   ensure(keep.length+additions.length<=8,'Use up to eight photos per item.')
   for(const shot of additions)keep.push(await picture(shot))
+  const primary=Number(data.get('primary')??0)
+  ensure(!primary||(Number.isSafeInteger(primary)&&primary>0&&primary<keep.length),'Choose a saved photo.')
+  if(primary)keep.unshift(...keep.splice(primary,1))
+  if(keep[0]!==d.photos[0])d.thumbnail=keep[0]?await picture(keep[0],384):undefined
   d.photos=keep
   d.photoVersion=version()
 }
@@ -322,3 +326,4 @@ export async function dispatch(path:string,options:RequestInit){
   }
   return Response.json(result)
 }
+export const thumbnail=(src:string)=>src

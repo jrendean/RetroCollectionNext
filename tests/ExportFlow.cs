@@ -50,6 +50,9 @@ internal static class ExportFlow
         Assert.Equal(409,Assert.IsAssignableFrom<IStatusCodeHttpResult>(incomplete).StatusCode);
         byte[] data=Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aLgAAAABJRU5ErkJggg==");
         await store.Write(parent.RequestId,"front.png",new MemoryStream(data));
+        // Generated derivatives must not become originals or invalidate restores.
+        await store.Originals.GetBlobClient($"{PhotoStore.PreviewFolder}{parent.RequestId:N}/front.png.jpg")
+            .UploadAsync(BinaryData.FromBytes(data));
         await store.Write(parent.RequestId,"nested/back.png",new MemoryStream(data));
         var child=new Draft {
             RequestId=Guid.NewGuid(),Collection="PC",ItemType="CPU",Location="",

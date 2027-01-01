@@ -43,6 +43,7 @@ public static class CatalogExport
         var files=new List<BlobItem>();
         var paths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         await foreach(var blob in store.Originals.GetBlobsAsync(cancellationToken:cancel)){
+            if(blob.Name.StartsWith(PhotoStore.PreviewFolder,StringComparison.Ordinal))continue;
             if(!SafePath(blob.Name)||!paths.Add(blob.Name))
                 return Results.Conflict("An original photo path cannot be safely extracted. Check storage before retrying.");
             files.Add(blob);

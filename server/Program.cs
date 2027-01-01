@@ -133,10 +133,19 @@ public partial class Program
             catch (DbUpdateConcurrencyException) {return Results.Conflict("The item changed. Refresh before adding it to inventory.");}
             return Results.Ok(item.Summary());
         });
-        app.MapGet("/api/photos/{id:guid}/{file}",async (Guid id,string file,Catalog db,PhotoStore storage)=>{
+        app.MapGet("/api/thumbnails/{id:guid}/{file}",async (Guid id,string file,Catalog db,PhotoStore storage,CancellationToken cancel)=>{
+            // A storage key alone never grants access, even to an already rendered preview.
+            var photos=await db.Drafts.IgnoreQueryFilters().Where(d=>d.RequestId==id).Select(d=>d.Photos).SingleOrDefaultAsync(cancel);
+            if(photos==null||!photos.Split(',').Contains(file)||!Capture.Formats.ContainsKey(Path.GetExtension(file)))
+                return Results.NotFound();
+            return await storage.Thumbnail(id,file,cancel);
+        });
+        app.MapGet("/api/photos/{id:guid}/{file}",async (Guid id,string file,Catalog db,PhotoStore storage,HttpRequest req)=>{
             var photos=await db.Drafts.IgnoreQueryFilters().Where(d=>d.RequestId==id).Select(d=>d.Photos).SingleOrDefaultAsync();
             if(photos==null||!photos.Split(',').Contains(file)||!Capture.Formats.TryGetValue(Path.GetExtension(file),out var mime))
                 return Results.NotFound();
+            if(req.Query["view"]=="jpeg"&&Path.GetExtension(file) is ".heic" or ".heif")
+                return await storage.Display(id,file,req.HttpContext.RequestAborted);
             return await storage.Read(id,file,mime,app.Logger);
         });
         // Cloud requests reach this endpoint only after the owner's cookie is verified.

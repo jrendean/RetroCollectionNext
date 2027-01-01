@@ -209,7 +209,7 @@ public class CloudAccessTests
         foreach(var path in new[]{"/catalog/","/catalog/index.html","/favicon.svg/private","/.well-known/private.json","/robots.txt/private","/index.html","/art/extra.jpg","/art/workbench.jpg/private","/collection-icons.png"}){
             Assert.Equal(HttpStatusCode.Redirect,(await client.GetAsync(path)).StatusCode);
         }
-        foreach(var path in new[]{"/api/items","/api/account-photo","/api/access","/api/photos/11111111-1111-1111-1111-111111111111/test.jpg","/api/research"}){
+        foreach(var path in new[]{"/api/items","/api/account-photo","/api/thumbnails/11111111-1111-1111-1111-111111111111/sample.png","/api/access","/api/photos/11111111-1111-1111-1111-111111111111/test.jpg","/api/research"}){
             Assert.Equal(HttpStatusCode.Unauthorized,(await client.GetAsync(path)).StatusCode);
         }
         Assert.Equal(HttpStatusCode.BadRequest,(await client.GetAsync("https://untrusted.example/")).StatusCode);

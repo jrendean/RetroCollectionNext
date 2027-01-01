@@ -6,3 +6,7 @@ export function dispatch(path:string,options:RequestInit){
     ...options, headers:{'X-Retro':'capture', ...options.headers}
   })
 }
+// Keep the catalog boundary for stored images. Local camera previews are object URLs.
+export function thumbnail(src:string){
+  return src.replace(/^\/api\/photos\//,'/api/thumbnails/')
+}

@@ -90,6 +90,16 @@ Use **Catalog status** on an item to record a sale, loan or retirement. Enter an
 
 Choose **Navigation menu → Archive & trash** to search or filter these records, view originals and history, or **Return to inventory**. **Move to trash** is recoverable. **Restore item** restores the previous ownership state, with the same ID, notes, original photos, installations and history. A restored sold item stays sold until returned to inventory separately. There is no automatic purge. Archive and trash stay out of the active collection, component pickers and active inventory totals. Private ZIP backups include the full collection, linked models and trash.
 
+## Photos and defaults
+
+Check **No photo** in inventory, the system part picker or archive to find items missing their own pictures. Uncheck it to include every item again.
+
+The first picture is the default. In **Edit photos**, select a picture, choose **Set as default** and **Save photos**. The star marks the default. Selecting a picture for viewing never changes it. Removing the default promotes the first remaining photo. The choice is saved as the first original in the existing ordered list, so the normal concurrency check and backup preserve it.
+
+The owner app generates a JPEG up to 384 pixels on the longest edge when a default changes. Existing photos, other gallery thumbnails and restored originals get derivatives when first requested. The private cache at `thumbnails/v1/` is in the same owner container. Previews have orientation applied and metadata removed. The app checks the record and filename before serving a thumbnail or original. Originals retain their original bytes, including any embedded metadata. Derivatives are disposable and excluded from backups.
+
+Tap **Enlarge photo** to view it across the browser viewport. Use **100%** for original pixel dimensions, **Fit** to see the whole picture, or **+** and **−** to zoom. Drag or scroll to pan. Double-click to zoom around a detail. **Escape** or **Close** returns to the gallery. The browser loads images through the protected catalog endpoint. For HEIC and HEIF it requests a full-dimension JPEG view. Unsupported or damaged images and files outside decoding limits retain their originals even if no preview can be drawn.
+
 ## Cataloging
 
 Use **Add item** in a collection for its compatible types, or start from the home page to pick any type. A capacitor selects Electronic components. A game cartridge selects Video games. A shared part such as a CPU keeps your chosen computer collection. Clear the type to change families. Older mismatches are corrected in the form for review when you edit. Existing records keep their original data until Save.

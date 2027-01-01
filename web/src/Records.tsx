@@ -24,7 +24,7 @@ export function Records({items,open,models,library,add,filters,changeFilters}:Br
  const select=(ownership:string)=>changeFilters({ownership})
  const matches=(word:string)=>word.toLowerCase().includes(term.toLowerCase().trim())
  const archived=items.filter(x=>!active(x))
- const entries=archived.filter(x=>matchesPhoto(x,filters.photo)&&(filter==='All'||filter===status(x))&&
+ const entries=archived.filter(x=>matchesPhoto(x,filters.noPhoto)&&(filter==='All'||filter===status(x))&&
    matches([x.id,nameOf(x),x.details.serial,x.details.manufacturer,x.details.model,x.location].join(' ')))
  const groups=models.map(m=>({m,rows:items.filter(x=>x.modelId===m.id)}))
    .filter(({m,rows})=>matches([m.itemType,modelName(m),m.details.description,...Object.values(m.details.specs),

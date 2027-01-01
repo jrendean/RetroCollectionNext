@@ -56,7 +56,7 @@ public static class Capture
             if(await SharedModel.Apply(db,draft,link,details) is IResult error)return error;
         }
         await Research.Link(db,draft,used);
-        return await SavePhotos(db,storage,draft,form.Files,[],creating:true);
+        return await SavePhotos(db,storage,draft,form.Files,[],creating:true,form["primary"]);
     }
 
     public static async Task<IResult> EditPhotos(int id, HttpRequest request, Catalog db, PhotoStore storage)
@@ -70,19 +70,23 @@ public static class Capture
         var original = item.PhotoFiles();
         var removed = form["remove"].ToArray();
         if (removed.Any(file=>!original.Contains(file))) return Results.BadRequest("Unknown photo.");
-        if (removed.Length==0 && form.Files.Count==0) return Results.Ok(item.Summary());
+        if (removed.Length==0 && form.Files.Count==0 && !form.ContainsKey("primary")) return Results.Ok(item.Summary());
         var keep = original.Where(file=>!removed.Contains(file)).ToArray();
-        return await SavePhotos(db,storage,item,form.Files,keep,creating:false);
+        return await SavePhotos(db,storage,item,form.Files,keep,creating:false,form["primary"]);
     }
 
     private static IResult Changed() => Results.Conflict(
         "These photos changed on another device. Cancel and refresh the list before editing again.");
 
     private static async Task<IResult> SavePhotos(Catalog db, PhotoStore storage, Draft draft,
-        IFormFileCollection photos, string[] keep, bool creating)
+        IFormFileCollection photos, string[] keep, bool creating,string? selection)
     {
         if (keep.Length+photos.Count>8 || photos.Any(f=>f.Length is <12 or >20971520))
             return Results.BadRequest("Use up to eight photos, up to 20 MB each.");
+        var primary=0;
+        if(selection!=null && (selection.Length!=1 || !int.TryParse(selection,out primary) ||
+           primary<0 || primary>=keep.Length+photos.Count))
+            return Results.BadRequest("Choose a default photo from this item.");
         var key = draft.RequestId;
         var removed = draft.PhotoFiles().Except(keep).ToArray();
         long total = photos.Sum(p=>p.Length);
@@ -103,9 +107,19 @@ public static class Capture
                 written.Add(filename);
                 await storage.Write(key,filename,input);
             }
-            draft.Photos=string.Join(',',keep.Concat(written));
+            // Keep the default first in the existing versioned list. No second
+            // pointer can outlive the original, and backups retain the selection.
+            var ordered=keep.Concat(written).ToList();
+            if(primary>0){
+                var chosen=ordered[primary];
+                ordered.RemoveAt(primary);
+                ordered.Insert(0,chosen);
+            }
+            var prior=draft.PhotoFiles().FirstOrDefault();
+            draft.Photos=string.Join(',',ordered);
             if (creating) db.Add(draft);
-            else Inventory.Log(db,draft.Id,$"Photos: added {written.Count}, removed {removed.Length}.");
+            else Inventory.Log(db,draft.Id,primary>0&&written.Count==0&&removed.Length==0
+                ?"Changed default photo.":$"Photos: added {written.Count}, removed {removed.Length}.");
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateConcurrencyException) { return Changed(); }
             catch (DbUpdateException) when (creating) {
@@ -115,6 +129,7 @@ public static class Capture
             }
             // Only remove old originals after SQL has committed the replacement list.
             written.Clear();
+            if(ordered.Count>0&&prior!=ordered[0])await storage.PrepareCover(key,ordered[0]);
             foreach (var file in removed) await storage.Discard(key,file);
             return Results.Ok(draft.Summary());
         }

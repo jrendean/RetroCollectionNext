@@ -41,8 +41,10 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
  const requestId=useRef(crypto.randomUUID())
  const assisted=useRef(new Map<string,{ticket:string;value:string}>())
  const submitting=useRef(false)
+ const [cover,mark]=useState<string>()
  const photos=creating?newShots.map(s=>s.preview):item.photos
  // Compare saved values rather than object identity: reverting an edit restores a clean form.
+ const primary=Math.max(0,photos.indexOf(cover??''))
  const dirty=newShots.length>0||!!key.trim()||
    (form!==item&&JSON.stringify(form)!==JSON.stringify(item))
  useDraft(dirty,busy)
@@ -169,6 +171,7 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
        for(const ticket of acceptedRuns)data.append('acceptedRuns',ticket)
        for(const [field,value] of Object.entries({collection,itemType,location,notes}))data.set(field,value)
        data.set('details',JSON.stringify(details))
+       if(primary)data.set('primary',String(primary))
        for(const shot of newShots)data.append('photos',shot.file)
        saved(await (await request('items',{method:'POST',body:data})).json())
      }else{
@@ -199,7 +202,7 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
         active?'Showing item types for '+active+'.':'Choose a type to narrow the collections, or choose a collection first.')}</small>
     </div>
     <aside className="side">
-      {creating&&<section className="sheet"><PhotoPicker {...{photos,index,select,add,remove,busy}}/></section>}
+      {creating&&<section className="sheet"><PhotoPicker {...{photos,index,select,add,remove,busy,primary,mark}}/></section>}
       <Review item={reviewItem} requestId={requestId.current} fields={fields} apply={accept}/>
     </aside>
     <div className="sheet properties">

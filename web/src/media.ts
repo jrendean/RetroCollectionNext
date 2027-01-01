@@ -20,3 +20,7 @@ export async function request(path: string, options: RequestInit = {}) {
   if (!response.ok) throw new Error([400,409].includes(response.status) ? await response.text() : 'The PC could not complete that request. Try again.')
   return response
 }
+export {thumbnail} from './transport'
+export function displayPhoto(src:string){
+  return src.startsWith('/')&&/\.hei[cf]$/i.test(src)?src+'?view=jpeg':src
+}
