@@ -54,7 +54,9 @@ button.link:hover,button.minimal:hover,button.text:hover{color:#102e2c}
  .mast .account-toggle{padding:0}
  .account-toggle .avatar{height:34px;width:34px;font-size:13px}
 }
-@media(max-width:388px){
+/* Keep the flyout anchored on the right even if wider system fonts wrap the header. */
+.nav-inner .account{margin-left:auto}
+@media(max-width:410px){
  .nav-inner:has(.account) .wordmark>span{display:none}
 }
 .site-credit{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:auto;width:min(1120px,91%);font-size:14px}

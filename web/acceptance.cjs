@@ -476,6 +476,8 @@ async function check(){
      assert(await account.evaluate(el=>Math.abs(el.clientWidth-el.clientHeight)<2))
      assert(await page.locator('.nav-popup').evaluate(el=>el.getBoundingClientRect().left<document.querySelector('.wordmark').getBoundingClientRect().left))
      assert.equal(await page.getByRole('link',{name:'RetroCollection home'}).getAttribute('href'),'/')
+     // Exercise phone wrapping with font metrics wider than the desktop defaults.
+     if(width===390)await page.locator('.wordmark').evaluate(el=>el.style.letterSpacing='2.25px')
      await click('Navigation menu')
      assert.equal(await page.getByRole('button',{name:'Sign out'}).count(),0)
      await account.click()
@@ -491,10 +493,12 @@ async function check(){
      })
      assert.equal(await stay.getAttribute('aria-checked'),'false')
      await stay.scrollIntoViewIfNeeded()
-     assert(await stay.evaluate(el=>{
+     const bounds=await stay.evaluate(el=>{
        const r=el.getBoundingClientRect()
-       return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&r.height>=44
-     }))
+       return [r.left,r.right,r.top,r.bottom,r.height,innerWidth,innerHeight]
+     })
+     const [left,right,top,bottom,height,vw,vh]=bounds
+     assert(left>=0&&right<=vw&&top>=0&&bottom<=vh&&height>=44,'Device switch bounds: '+bounds.join(','))
      await stay.focus()
      await stay.press('Space')
      await page.getByText(/Signed in until/).waitFor()
