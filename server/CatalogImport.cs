@@ -60,7 +60,7 @@ public static class CatalogImport
     }
 
     private sealed record Snapshot(DateTime ExportedUtc,Draft[] Drafts,Movement[] Movements,
-        ResearchRun[] ResearchRuns,CatalogExport.CatalogVersion[] CatalogVersions,SharedModel[]? SharedModels=null);
+        ResearchRun[] ResearchRuns,CatalogExport.CatalogVersion[] CatalogVersions,SharedModel[]? SharedModels=null,DropdownValue[]? DropdownValues=null);
     private sealed record Photo(string Name,string ContentType,long ContentLength,string? Sha256=null);
 
     private static async Task<T> Read<T>(ZipArchiveEntry entry,int limit,CancellationToken cancel)
@@ -83,6 +83,9 @@ public static class CatalogImport
         Check(data.ExportedUtc!=default && data.CatalogVersions.All(v=>v!=null) &&
             data.CatalogVersions.Select(v=>v.Version).Order().ToArray() is [1] or [2,3] or [2,3,4]);
         Check(data.CatalogVersions.Length>1 || data.SharedModels!=null);
+        var values=data.DropdownValues??[];
+        Check(values.All(v=>v!=null&&v.Valid())&&values.DistinctBy(v=>v.Id).Count()==values.Length&&
+            values.DistinctBy(v=>v.Key()).Count()==values.Length);
         var models=new Dictionary<Guid,SharedModel>();
         foreach(var model in data.SharedModels??[]){
             Check(model!=null && model.Id!=Guid.Empty && models.TryAdd(model.Id,model) &&
@@ -153,11 +156,12 @@ public static class CatalogImport
             return Results.Conflict("This sandbox already has photos. Start a fresh sandbox to import.");
 
         // Bind the parsed values to a fixed command. Never execute restore.sql or use paths from the ZIP on disk.
-        const string sql="DELETE FROM dbo.CatalogVersions;\n"+CatalogExport.InsertRows;
+        const string sql="DELETE FROM dbo.DropdownValues; DELETE FROM dbo.CatalogVersions;\n"+CatalogExport.InsertRows;
         if(data.CatalogVersions.Length>1)
             data=data with { CatalogVersions=[new CatalogExport.CatalogVersion(1,DateTime.UtcNow)] };
         var param=new SqlParameter("@catalog",SqlDbType.NVarChar,-1){Value=JsonSerializer.Serialize(data)};
         await db.Database.ExecuteSqlRawAsync(sql,[param],cancel);
+        if(data.DropdownValues==null)await DropdownValue.Populate(db,true);
 
         var created=new List<(string Name,ETag Tag)>();
         try{

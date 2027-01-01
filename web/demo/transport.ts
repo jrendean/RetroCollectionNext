@@ -1,3 +1,5 @@
+import initialLists from '../../server/Database/dropdowns.seed.json'
+import type {DropdownValue} from '../src/Choice'
 import {type Item,type Profile,type SharedModel,active,ancestors,nameOf,isComponent} from '../src/catalog'
 import {newItem,availablePart,systemPart,fitsCollection} from '../src/groups'
 import {sampleCatalog} from './fixtures'
@@ -10,12 +12,15 @@ const stamp=()=>new Date().toISOString()
 const version=()=>crypto.randomUUID()
 type Entry={createdUtc:string;description:string;actor:string}
 type RecordLog={events:Entry[];simulated:number;lastAppliedUtc?:string}
-type Catalog={items:Item[];logs:Record<string,RecordLog>;models:SharedModel[];lookups:number}
+type Catalog={dropdowns:DropdownValue[];items:Item[];logs:Record<string,RecordLog>;models:SharedModel[];lookups:number}
 
 function catalogs():Catalog{
   const saved=sessionStorage.getItem(key)
   if(saved)return JSON.parse(saved)
-  const catalog={items:sampleCatalog(),logs:{},models:[],lookups:0}
+  const catalog:Catalog={dropdowns:initialLists.flatMap(group=>group.values.map(value=>({
+    kind:group.kind as DropdownValue['kind'],itemType:group.itemType,field:group.field,value,version:version()
+  }))),items:sampleCatalog(),logs:{},models:[],lookups:0}
+  learn(catalog)
   save(catalog)
   return catalog
 }
@@ -147,12 +152,24 @@ function transition(db:Catalog,d:Item,body:{action:string;date:string;note:strin
 // This adapter implements the browser's request contract without a network fallback.
 // A fresh snapshot per operation also keeps failed saves from leaking into the next read.
 type Payload={
+  optionVersion?:string;
   title:string;location:string;collection:string;itemType:string;notes:string;details:Profile
   components:Record<string,string>;parent:string|null;slot:string;text:string
   shared?:{id:string|null;updateCopies?:boolean};acceptedRuns?:string[]
   kind:string;field:string;value:string;replacement:string;versions:Record<string,string>
 } & Parameters<typeof transition>[2]
 
+function learn(db:Catalog){
+  function add(kind:DropdownValue['kind'],value:string,itemType='',field=''){
+    if(!value.trim()||db.dropdowns.some(o=>o.kind===kind&&o.itemType===itemType&&o.field===field&&o.value.toLowerCase()===value.trim().toLowerCase()))return
+    db.dropdowns.push({kind,itemType,field,value:value.trim(),version:version()})
+  }
+  for(const row of db.items.filter(active)){
+    add('location',row.location)
+    add('manufacturer',row.details.manufacturer)
+    for(const [key,value] of Object.entries(row.details.specs))add('spec',value,row.itemType,key)
+  }
+}
 function save(db:Catalog){
   try{sessionStorage.setItem(key,JSON.stringify(db))}
   catch{throw Error('This tab is out of demo space. Remove some photos or reset the demo.')}
@@ -181,14 +198,27 @@ async function handle(db:Catalog,path:string,op:RequestInit){
   const body:Payload=typeof op.body==='string'?JSON.parse(op.body):{}
   if(path==='access')return {local:true,canExport:false}
   if(path==='models')return models(db)
+  if(path==='choices'&&method==='GET')return db.dropdowns.sort((a,b)=>a.value.localeCompare(b.value))
   if(path==='choices'&&method==='POST'){
+    const entries=db.dropdowns.filter(x=>x.kind===body.kind&&x.field===body.field&&x.itemType===body.itemType)
+    const old=entries.find(x=>x.value===body.value)
+    const target=entries.find(x=>x.value.toLowerCase()===body.replacement.toLowerCase())
+    if(!body.value){
+      ensure(!target,'That option already exists.')
+      const {kind,itemType,field,replacement}=body
+      db.dropdowns.push({kind:kind as DropdownValue['kind'],itemType,field,value:replacement,version:version()})
+      return {count:0}
+    }
+    ensure(old&&old.version===body.optionVersion,'Refresh the choices before editing.')
+    if(!body.replacement||target&&old!==target)db.dropdowns=db.dropdowns.filter(x=>x!==old)
+    else {old.value=body.replacement;old.version=version()}
     const rows=db.items.filter(d=>{
       if(!active(d))return false
       const current=body.kind==='location'?d.location:body.kind==='manufacturer'?d.details.manufacturer:
         d.itemType===body.itemType?d.details.specs[body.field]:undefined
       return current?.trim().toLowerCase()===body.value.toLowerCase()
     })
-    ensure(rows.length&&rows.length===Object.keys(body.versions).length&&rows.every(d=>body.versions[d.id]===d.version),
+    ensure(rows.length===Object.keys(body.versions).length&&rows.every(d=>body.versions[d.id]===d.version),
       'Items changed. Refresh before saving.')
     for(const d of rows){
       if(body.kind==='location')d.location=body.replacement
@@ -286,6 +316,9 @@ async function handle(db:Catalog,path:string,op:RequestInit){
 export async function dispatch(path:string,options:RequestInit){
   const db=catalogs()
   const result=await handle(db,path,options)
-  if(options.method&&options.method!=='GET')save(db)
+  if(options.method&&options.method!=='GET'){
+    learn(db)
+    save(db)
+  }
   return Response.json(result)
 }

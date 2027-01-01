@@ -22,9 +22,14 @@ internal static class Upgrade
             IF OBJECT_ID('dbo.Drafts') IS NULL THROW 51001, 'Unexpected catalog schema.', 1;
             """);
         await db.Database.ExecuteSqlRawAsync(VersionsTable);
+        // Populate only on first creation. An intentionally emptied list must stay empty.
+        var install=await db.Database.SqlQueryRaw<int>("SELECT CASE WHEN OBJECT_ID('dbo.DropdownValues') IS NULL THEN 1 ELSE 0 END AS [Value]").SingleAsync()==1;
+        if(install)await db.Database.ExecuteSqlRawAsync(DropdownValue.Schema);
+
         // A current EF-created catalog already has the baseline. Published pilot catalogs
         // can still be opened and upgraded in place, including nonempty local volumes.
         if(await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM dbo.CatalogVersions WHERE Version=1 AND COL_LENGTH('dbo.Drafts','Ownership') IS NOT NULL").SingleAsync()==1){
+            if(install)await DropdownValue.Populate(db,true);
             await transaction.CommitAsync();
             return;
         }
@@ -117,6 +122,7 @@ internal static class Upgrade
             IF NOT EXISTS(SELECT 1 FROM dbo.CatalogVersions WHERE Version=1)
               INSERT dbo.CatalogVersions(Version) VALUES(1);
             """);
+        if(install)await DropdownValue.Populate(db,true);
         await transaction.CommitAsync();
     }
 }

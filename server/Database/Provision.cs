@@ -20,13 +20,14 @@ internal static class Provision
         await connection.OpenAsync();
         await using var db=new Catalog(new DbContextOptionsBuilder<Catalog>().UseSqlServer(connection).Options);
         await db.Initialize();
-        // A routine additive release only needs the schema lock. Reuse the existing SQL principal for the shared model table.
+        // Additive upgrades reuse the existing runtime principal.
         if(identity==null){
             await db.Database.ExecuteSqlRawAsync("""
                 IF DATABASE_PRINCIPAL_ID('retro_capture') IS NULL THROW 51020,'Verify the runtime identity.',1;
                 GRANT SELECT,INSERT,UPDATE ON dbo.SharedModels TO retro_capture;
+                GRANT SELECT,INSERT,UPDATE,DELETE ON dbo.DropdownValues TO retro_capture;
                 """);
-            Console.WriteLine("Shared model access verified.");
+            Console.WriteLine("Catalog upgrade access verified.");
             return;
         }
         await using var tx=await db.Database.BeginTransactionAsync();
@@ -42,6 +43,7 @@ internal static class Provision
             GRANT SELECT,INSERT,DELETE ON dbo.Movements TO retro_capture;
             GRANT SELECT,INSERT,UPDATE ON dbo.ResearchRuns TO retro_capture;
             GRANT SELECT,INSERT,UPDATE ON dbo.SharedModels TO retro_capture;
+            GRANT SELECT,INSERT,UPDATE,DELETE ON dbo.DropdownValues TO retro_capture;
             GRANT SELECT ON dbo.CatalogVersions TO retro_capture;
             """);
         await tx.CommitAsync();

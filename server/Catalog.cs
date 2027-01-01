@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 public sealed class Catalog(DbContextOptions<Catalog> options,IHttpContextAccessor? access=null) : DbContext(options)
 {
+    public DbSet<DropdownValue> DropdownValues => Set<DropdownValue>();
     public DbSet<SharedModel> SharedModels => Set<SharedModel>();
     public DbSet<Draft> Drafts => Set<Draft>();
     public DbSet<Movement> Movements => Set<Movement>();
@@ -9,6 +10,8 @@ public sealed class Catalog(DbContextOptions<Catalog> options,IHttpContextAccess
 
     protected override void OnModelCreating(ModelBuilder model)
     {
+        // Fresh install, upgrade and standalone restore share one table definition.
+        model.Entity<DropdownValue>().ToTable("DropdownValues",t=>t.ExcludeFromMigrations());
         model.Entity<SharedModel>().Property(m=>m.Revision).IsRowVersion();
         model.Entity<SharedModel>().Property(m=>m.ItemType).HasMaxLength(80);
         model.Entity<Draft>().HasOne<SharedModel>().WithMany().HasForeignKey(d=>d.ModelId).OnDelete(DeleteBehavior.Restrict);
@@ -32,7 +35,7 @@ public sealed class Catalog(DbContextOptions<Catalog> options,IHttpContextAccess
     }
 
     // All writes from the app share this boundary, including photo changes and assemblies.
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess,CancellationToken cancellationToken=default)
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess,CancellationToken cancellationToken=default)
     {
         if(access?.HttpContext is { } ctx){
             var by=Actor(ctx);
@@ -49,7 +52,17 @@ public sealed class Catalog(DbContextOptions<Catalog> options,IHttpContextAccess
             foreach(var entry in ChangeTracker.Entries<Movement>().Where(m=>m.State==EntityState.Added))
                 entry.Entity.Actor=by;
         }
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess,cancellationToken);
+        var pending=DropdownValue.Pending(this);
+        if(pending.Count==0)return await base.SaveChangesAsync(acceptAllChangesOnSuccess,cancellationToken);
+        // Concurrent saves may discover the same option. Serialize only the option lookup and write.
+        await using var transaction=Database.CurrentTransaction==null?await Database.BeginTransactionAsync(cancellationToken):null;
+        var existing=await DropdownValues.FromSqlRaw("SELECT * FROM dbo.DropdownValues WITH (UPDLOCK,HOLDLOCK)")
+            .AsNoTracking().ToListAsync(cancellationToken);
+        var known=existing.Concat(DropdownValues.Local).Select(v=>v.Key()).ToHashSet();
+        DropdownValues.AddRange(pending.Where(v=>known.Add(v.Key())).ToList());
+        var saved=await base.SaveChangesAsync(acceptAllChangesOnSuccess,cancellationToken);
+        if(transaction!=null)await transaction.CommitAsync(cancellationToken);
+        return saved;
     }
 
     internal static string Actor(HttpContext ctx)

@@ -97,6 +97,8 @@ public partial class Program
         });
         Access.Protect(app,certificate);
         Inventory.Map(app);
+        app.MapGet("/api/choices",async (Catalog db)=>await db.DropdownValues.AsNoTracking().OrderBy(x=>x.Value)
+            .Select(x=>new {x.Kind,x.ItemType,x.Field,x.Value,version=Convert.ToHexString(x.Revision)}).ToListAsync());
         app.MapPost("/api/choices",ChoiceEdit.Apply);
         SharedModel.Map(app);
         Lifecycle.Map(app);

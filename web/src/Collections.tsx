@@ -135,7 +135,18 @@ function properties(items:Item[],type:string,selected:Record<string,string>){
  })
 }
 
+export function PhotoFilter({filters,changeFilters}:BrowseProps){
+ return <select aria-label="Has photo" value={filters.photo} onChange={e=>changeFilters({photo:e.target.value})}>
+   <option value="">All photo statuses</option><option value="no">No photo</option><option value="yes">Has photo</option>
+ </select>
+}
+
+export function matchesPhoto(item:Item,photo:string){
+ return !photo||Boolean(item.photos.length)===(photo==='yes')
+}
+
 export function matchesSpecs(item:Item,selected:Record<string,string>){
+
  return Object.entries(selected).every(([label,value])=>Object.entries(item.details.specs).some(
    ([key,stored])=>normalize(label)===normalize(key)&&normalize(value)===normalize(stored)))
 }
@@ -172,6 +183,7 @@ export function InventoryFilters({items,grid,layout,filters,changeFilters,clear,
     <select aria-label="Filter type" value={type} onChange={e=>kind(e.target.value)}>
       <option value="">All types</option>{options(items.map(d=>d.itemType))}</select>
     {status}
+    <PhotoFilter filters={filters} changeFilters={changeFilters}/>
     {clear&&<button onClick={clear}>Clear filters</button>}
   </div>
   {fields.length>0&&<div className="spec-filters" role="group" aria-label={type+' filters'}>
@@ -193,8 +205,8 @@ export function InventoryList({items,open,add,view,group,term,clear,refresh,buil
  const kind=(type:string)=>changeFilters({type,specs:{}})
  const filter=(status:string)=>changeFilters({status})
  const inGroup=(d:Item)=>!group||normalize(d.collection)===normalize(group)
- const found=filterCatalog(items,term,'',type,state).filter(d=>inGroup(d)&&matchesSpecs(d,specs))
- const hasFilter=!!(state||type||term)
+ const found=filterCatalog(items,term,'',type,state).filter(d=>inGroup(d)&&matchesPhoto(d,filters.photo)&&matchesSpecs(d,specs))
+ const hasFilter=!!(state||type||term||filters.photo)
  return <>
   <div className="page-title">
     <div><h1>{group||'Inventory'}</h1><p role="status">{count(found.length)}{hasFilter?' matching your filters':''}</p></div>
@@ -205,7 +217,7 @@ export function InventoryList({items,open,add,view,group,term,clear,refresh,buil
     </div>
   </div>
   <InventoryFilters items={items.filter(inGroup)} grid={grid} layout={layout} filters={filters} changeFilters={changeFilters}
-    clear={hasFilter?()=>{kind('');filter('');clear()}:undefined}
+    clear={hasFilter?()=>{changeFilters({type:'',status:'',specs:{},photo:''});clear()}:undefined}
     collection={<select aria-label="Filter collection" value={group} onChange={e=>{kind('');filter('');view(e.target.value)}}>
       <option value="">All collections</option>{options(groupsOf(items))}</select>}
     status={<select aria-label="Filter status" value={state} onChange={e=>filter(e.target.value)}>
@@ -213,7 +225,7 @@ export function InventoryList({items,open,add,view,group,term,clear,refresh,buil
         'Loose','Installed','Assemblies',...(isComponent(group)?[]:conditions)])}</select>}/>
   {!found.length?<div className="nothing sheet">
    <Layers/><h2>{hasFilter?'No matching items':group?'No items in '+group+' yet':'Your inventory is empty'}</h2>
-   {hasFilter?<button onClick={()=>{kind('');filter('');clear();view('')}}>Show all items</button>:
+   {hasFilter?<button onClick={()=>{changeFilters({type:'',status:'',specs:{},photo:''});clear();view('')}}>Show all items</button>:
      <button className="primary" onClick={()=>add(group)}><Plus/>Add first item</button>}
   </div>:grid?<section className="inventory-grid">
     {found.map(d=><ItemCard key={d.id} item={d} open={open}/>)}

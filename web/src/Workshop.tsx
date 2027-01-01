@@ -1,5 +1,5 @@
 import {useDraft,emptyFilters} from './navigation'
-import {InventoryFilters,Thumbnail,matchesSpecs,useInventoryLayout} from './Collections'
+import {InventoryFilters,Thumbnail,matchesSpecs,matchesPhoto,useInventoryLayout} from './Collections'
 import {useState,useEffect} from 'react'
 import {Plus,Minus,History,ArrowLeft,Download,Search,ChevronRight,Boxes} from 'lucide-react'
 import {type Item,ancestors,whereabouts,nameOf,endpoint,change,conditions,download,filterCatalog} from './catalog'
@@ -11,7 +11,7 @@ function Summary({item}:{item:Item}){
   return <><strong>{nameOf(item)}</strong><small>{item.itemType}{item.details.serial&&' · '+item.details.serial} {item.slot&&' · '+item.slot}</small></>
 }
 
-import {Choice,choices} from './Choice'
+import {Choice,choices,useOptions} from './Choice'
 import {collections,systemPart,availablePart,groupsOf,collectionsFor,fitsCollection} from './groups'
 
 const board=(d:Item)=>d.itemType.trim().toLowerCase()==='motherboard'
@@ -49,13 +49,14 @@ function PartChoice({item,checked,locked,busy,grid,installed,toggle}:{
 
 export function Build({items,cancel,done,initial}:{initial?:string;items:Item[];cancel:()=>void;done:(d:Item)=>void}){
  const [title,setTitle]=useState('')
+ const optionsFor=useOptions()
  const initialCollection=initial&&fitsCollection('Computer',initial)?initial:'PC'
  const [collection,group]=useState(initialCollection)
  const [location,place]=useState('')
  const [q,search]=useState('')
  const [filters,setFilters]=useState(emptyFilters)
  const {grid,layout}=useInventoryLayout()
- const filtered=!!(q||filters.type)
+ const filtered=!!(q||filters.type||filters.photo)
  function reset(){
    search('')
    setFilters(emptyFilters)
@@ -66,7 +67,7 @@ export function Build({items,cancel,done,initial}:{initial?:string;items:Item[];
  useDraft(!!(title||location||collection!==initialCollection||selected.length),busy)
  const [key]=useState(()=>crypto.randomUUID())
  const available=items.filter(d=>availablePart(collection,d))
- const matches=filterCatalog(available,q,'',filters.type,'').filter(d=>matchesSpecs(d,filters.specs))
+ const matches=filterCatalog(available,q,'',filters.type,'').filter(d=>matchesPhoto(d,filters.photo)&&matchesSpecs(d,filters.specs))
  const attached=assemblyParts(items)
  const parts=selected.flatMap(d=>[d,...(attached.get(d.id)??[])])
  const boards=parts.filter(board).length
@@ -108,7 +109,7 @@ export function Build({items,cancel,done,initial}:{initial?:string;items:Item[];
         reset()
         pick(selected.filter(d=>availablePart(next,d)))
       }}/>
-      <Choice label="Location" value={location} values={choices(items.map(i=>i.location))} maxLength={100} empty="Optional" change={place}/>
+      <Choice label="Location" value={location} values={optionsFor('location')} maxLength={100} empty="Optional" change={place}/>
       <div className="block">
         <h3 aria-live="polite">Selected parts ({parts.length})</h3>
         <p className="board-rule">{boards?boardRule:'Choose up to one motherboard.'}</p>
@@ -149,6 +150,7 @@ function Provenance({info,id}:{info:Metadata;id:string}){
 }
 export function Workshop({item,items,open,changed,readOnly=false}:Link&{item:Item;readOnly?:boolean;changed:(x:Item)=>void}){
  const [part,focus]=useState<Item>()
+ const optionsFor=useOptions()
  const [install,adding]=useState(false)
  const [target,choose]=useState('')
  const [location,setLocation]=useState('')
@@ -217,7 +219,7 @@ export function Workshop({item,items,open,changed,readOnly=false}:Link&{item:Ite
    </>:<>
     <p>Returns to loose parts. {buildOrder(part).length>0?'These parts stay attached: '+buildOrder(part).map(nameOf).join(', ')+'.':''}</p>
     <label>Move to · optional<input list="shelves" value={location} maxLength={100} onChange={e=>setLocation(e.target.value)} placeholder="Shelf, bin or workbench"/></label>
-    <datalist id="shelves">{options(['Workbench','Shelf A',...items.map(x=>x.location)])}</datalist>
+    <datalist id="shelves">{options(optionsFor('location'))}</datalist>
    </>}
    <div className="actions"><button disabled={busy} onClick={()=>start(undefined,false)}>Cancel</button>
    <button disabled={busy||(install&&!target)} className="primary" onClick={move}>{install?'Confirm installation':'Confirm removal'}</button></div>

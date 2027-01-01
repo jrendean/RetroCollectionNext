@@ -1,3 +1,4 @@
+import {PhotoFilter,matchesPhoto} from './Collections'
 import type {BrowseProps} from './navigation'
 import {useRef,useState} from 'react'
 import {BookOpen,RotateCcw,Trash2,ChevronRight,Plus,Link2} from 'lucide-react'
@@ -23,7 +24,7 @@ export function Records({items,open,models,library,add,filters,changeFilters}:Br
  const select=(ownership:string)=>changeFilters({ownership})
  const matches=(word:string)=>word.toLowerCase().includes(term.toLowerCase().trim())
  const archived=items.filter(x=>!active(x))
- const entries=archived.filter(x=>(filter==='All'||filter===status(x))&&
+ const entries=archived.filter(x=>matchesPhoto(x,filters.photo)&&(filter==='All'||filter===status(x))&&
    matches([x.id,nameOf(x),x.details.serial,x.details.manufacturer,x.details.model,x.location].join(' ')))
  const groups=models.map(m=>({m,rows:items.filter(x=>x.modelId===m.id)}))
    .filter(({m,rows})=>matches([m.itemType,modelName(m),m.details.description,...Object.values(m.details.specs),
@@ -32,6 +33,7 @@ export function Records({items,open,models,library,add,filters,changeFilters}:Br
   <div className="page-title"><h1>{library?'Shared models':'Archive & trash'}</h1></div>
   <div className="record-search">
    <label>Search {library?'models':'archived items'}<input type="search" value={term} onChange={e=>type(e.target.value)}/></label>
+   {!library&&<PhotoFilter filters={filters} changeFilters={changeFilters}/>}
    {!library&&<label>Show<select aria-label="Show" value={filter} onChange={e=>select(e.target.value)}>
     {['All',...states].map(s=><option key={s} value={s}>{s} ({s==='All'?archived.length:archived.filter(d=>status(d)===s).length})</option>)}
    </select></label>}

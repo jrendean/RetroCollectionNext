@@ -1,3 +1,4 @@
+import {Dropdowns,type DropdownValue} from './Choice'
 import {preview} from './transport'
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
@@ -37,6 +38,7 @@ function App(){
  const [screen,setScreen]=useState<Screen>('loading')
  const [browse,setBrowse]=useState(emptyFilters)
  const [allRows,setItems]=useState<Item[]>([])
+ const [options,setOptions]=useState<DropdownValue[]>([])
  const [models,setModels]=useState<SharedModel[]>([])
  const items=allRows.filter(active)
  const [recordId,select]=useState<string>()
@@ -117,7 +119,7 @@ function App(){
  async function refresh(initial=false){
    setBusy(true);report('')
    try {
-     const [mode,list,past,library]=await Promise.all([request('access'),request('items'),request('archive'),request('models')])
+     const [mode,list,past,library,lists]=await Promise.all([request('access'),request('items'),request('archive'),request('models'),request('choices')])
      const access=await mode.json()
      setLocal(access.local)
      if(!preview)setOwnerName(access.local?'':access.ownerName||'Catalog owner')
@@ -125,7 +127,7 @@ function App(){
      setSandbox(access.sandbox??'')
      setCanExport(access.canExport===true)
      const rows:Item[]=[...await list.json(),...await past.json()]
-     setItems(rows);setModels(await library.json())
+     setItems(rows);setModels(await library.json());setOptions(await lists.json())
      if(initial)go('home')
    }catch(e){
      fail(e)
@@ -209,7 +211,7 @@ function App(){
  const editable=record&&active(record)
  const props={items,open:(d:Item)=>open(d),view,add}
  const showSearch=mobile||!!term
- return <DraftContext.Provider value={draft}>
+ return <DraftContext.Provider value={draft}><Dropdowns.Provider value={options}>
  {preview&&<aside className="preview-bar" aria-label="Demo session">
   <div><span><strong>Interactive demo</strong> <span>Changes stay in this tab</span></span>
     <button disabled={busy} onClick={()=>{if(leave()&&confirm('Reset the sample catalog? This will discard all changes in this tab.')){
@@ -313,11 +315,11 @@ function App(){
   {screen==='build'&&<Build key={sequence} items={items} initial={group} done={d=>{commit(d,'System created');void refresh()}} cancel={back}/>}
   {screen==='add'&&adding&&<>
     <div className="page-title"><h1>Add item</h1></div>
-    <EditItem models={models} key={sequence} item={adding} items={items} lock={setBusy} saved={d=>{commit(d,'Item added');if(d.modelId||record?.modelId)void refresh()}} cancel={back}/>
+    <EditItem models={models} key={sequence} item={adding} items={items} lock={setBusy} saved={d=>{commit(d,'Item added');void refresh()}} cancel={back}/>
   </>}
   {screen==='edit'&&record&&<>
     <div className="page-title"><h1>Edit item</h1></div>
-    <EditItem models={models} item={record} items={items} lock={setBusy} cancel={back} saved={d=>{commit(d,'Details saved');if(d.modelId||record?.modelId)void refresh()}}/>
+    <EditItem models={models} item={record} items={items} lock={setBusy} cancel={back} saved={d=>{commit(d,'Details saved');void refresh()}}/>
   </>}
   {screen==='photos'&&record&&<div className="box edit-shots">
     <EditPhotos item={record} initial={index} busy={busy} save={savePhotos} cancel={back}/>
@@ -369,6 +371,6 @@ function App(){
  <footer className="site-credit"><span>© {new Date().getFullYear()} RetroCollection</span>
    {preview&&<a href="https://retrocollection.app/">RetroCollection home</a>}
  </footer>
- </DraftContext.Provider>
+ </Dropdowns.Provider></DraftContext.Provider>
 }
 createRoot(document.getElementById('root')!).render(<App/>)

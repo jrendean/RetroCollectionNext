@@ -20,6 +20,12 @@ internal static class ExportFlow
         };
         await using var db=new Catalog(new DbContextOptionsBuilder<Catalog>().UseSqlServer(source.ConnectionString).Options);
         await db.Initialize();
+        var preset=await db.DropdownValues.FirstAsync(x=>x.Kind=="manufacturer");
+        const string custom="Synthetic option for restore";
+        preset.Value=custom;
+        await db.SaveChangesAsync();
+        await db.Initialize();
+        Assert.True(await db.DropdownValues.AnyAsync(x=>x.Value==custom));
         var store=services.GetRequiredService<PhotoStore>();
         var context=new DefaultHttpContext { RequestServices=scope.ServiceProvider };
         context.Connection.RemoteIpAddress=IPAddress.Parse("192.168.1.10");
@@ -78,6 +84,7 @@ internal static class ExportFlow
         Assert.Equal(await db.Drafts.IgnoreQueryFilters().CountAsync(),catalog.RootElement.GetProperty("Drafts").GetArrayLength());
         Assert.Equal(await db.Movements.CountAsync(),catalog.RootElement.GetProperty("Movements").GetArrayLength());
         Assert.Equal(await db.ResearchRuns.CountAsync(),catalog.RootElement.GetProperty("ResearchRuns").GetArrayLength());
+        Assert.Contains(catalog.RootElement.GetProperty("DropdownValues").EnumerateArray(),x=>x.GetProperty("Value").GetString()==custom);
         Assert.Equal(1,catalog.RootElement.GetProperty("CatalogVersions").GetArrayLength());
         Assert.Equal(archive.Entries.Count-4,manifest.RootElement.GetArrayLength());
         Assert.Contains("restore.sql",await Read("README.txt"));
@@ -142,6 +149,7 @@ internal static class ExportFlow
             EXEC(@drop);
             DROP INDEX IX_Drafts_ModelId ON dbo.Drafts;
             ALTER TABLE dbo.Drafts DROP COLUMN ModelId,Ownership,StatusDate,TrashedUtc;
+            DROP TABLE dbo.DropdownValues;
             DROP TABLE dbo.SharedModels;
             DELETE FROM dbo.CatalogVersions WHERE Version=1;
             INSERT dbo.CatalogVersions(Version) VALUES(2),(3);
@@ -154,6 +162,7 @@ internal static class ExportFlow
         Assert.Equal(parent.Notes,previous.Notes);
         Assert.Null(previous.CreatedBy);
         Assert.Null(previous.ModifiedUtc);
+        Assert.True(await restored.DropdownValues.AnyAsync(x=>x.Value=="Shelf"));
         Assert.Equal(3,await restored.Drafts.CountAsync());
         Assert.Equal(parent.Id,(await restored.Drafts.SingleAsync(x=>x.Id==child.Id)).ParentId);
         Assert.Equal(1,await restored.Database.SqlQueryRaw<int>("SELECT Version AS [Value] FROM dbo.CatalogVersions").CountAsync());
@@ -209,6 +218,7 @@ internal static class ExportFlow
             var json=archive.GetEntry("catalog.json")!;
             using(var catalog=json.Open()){
                 var original=System.Text.Json.Nodes.JsonNode.Parse(catalog)!;
+                original.AsObject().Remove("DropdownValues");
                 original.AsObject().Remove("SharedModels");
                 original["Drafts"]!.AsArray().RemoveAt(2);
                 original["CatalogVersions"]![0]!["Version"]=2;
@@ -257,6 +267,8 @@ internal static class ExportFlow
         var board=await db.Drafts.SingleAsync(x=>x.ParentId==null);
         Assert.Contains("DROP TABLE",board.Notes);
         Assert.Equal(!legacy,board.ModelId.HasValue);
+        Assert.Equal(!legacy,await db.DropdownValues.AnyAsync(x=>x.Value=="Synthetic option for restore"));
+        Assert.True(await db.DropdownValues.AnyAsync(x=>x.Kind=="location"&&x.Value=="Shelf"));
         Assert.Equal(legacy?0:1,await db.SharedModels.CountAsync());
         Assert.Equal(legacy?null:"Initial owner",board.CreatedBy);
         Assert.Equal(legacy?null:"Restorer",board.ModifiedBy);

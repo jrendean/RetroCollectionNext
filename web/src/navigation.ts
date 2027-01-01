@@ -25,8 +25,8 @@ export function canLeave(draft:DraftState){
 }
 
 export type Screen='loading'|'home'|'inventory'|'add'|'archive'|'models'|'detail'|'edit'|'photos'|'build'|'choices'
-export type BrowseFilters={specs:Record<string,string>;type:string;status:string;keyword:string;ownership:string}
-export const emptyFilters:BrowseFilters={specs:{},type:'',status:'',keyword:'',ownership:'All'}
+export type BrowseFilters={photo:string;specs:Record<string,string>;type:string;status:string;keyword:string;ownership:string}
+export const emptyFilters:BrowseFilters={photo:'',specs:{},type:'',status:'',keyword:'',ownership:'All'}
 export type BrowseProps={filters:BrowseFilters;changeFilters:(changes:Partial<BrowseFilters>)=>void}
 
 type Page={
