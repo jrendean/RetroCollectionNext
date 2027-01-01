@@ -22,6 +22,7 @@ public static class CatalogExport
             return Results.StatusCode(403);
         var cancel=context.RequestAborted;
         var now=DateTime.UtcNow;
+        List<DropdownValue> dropdowns;
         List<SharedModel> models;
         List<Draft> drafts;
         List<Movement> movements;
@@ -29,6 +30,7 @@ public static class CatalogExport
         List<CatalogVersion> versions;
         // Release SQL locks before spending time transferring the images.
         await using(var transaction=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,cancel)){
+            dropdowns=await db.DropdownValues.AsNoTracking().OrderBy(v=>v.Id).ToListAsync(cancel);
             models=await db.SharedModels.AsNoTracking().OrderBy(m=>m.Id).ToListAsync(cancel);
             drafts=await db.Drafts.IgnoreQueryFilters().AsNoTracking().OrderBy(i=>i.Id).ToListAsync(cancel);
             movements=await db.Movements.AsNoTracking().OrderBy(m=>m.Id).ToListAsync(cancel);
@@ -50,7 +52,7 @@ public static class CatalogExport
             return Results.Conflict("A saved photo is missing. Check photo storage before exporting.");
 
         var json=JsonSerializer.Serialize(new {
-            ExportedUtc=now,SharedModels=models,Drafts=drafts,Movements=movements,ResearchRuns=research,CatalogVersions=versions
+            ExportedUtc=now,DropdownValues=dropdowns,SharedModels=models,Drafts=drafts,Movements=movements,ResearchRuns=research,CatalogVersions=versions
         });
         var schema=db.Database.GenerateCreateScript();
         context.Response.Headers.CacheControl="private, no-store";
@@ -153,7 +155,7 @@ public static class CatalogExport
             IF EXISTS (SELECT 1 FROM sys.tables WHERE is_ms_shipped=0)
                 THROW 51000, 'Restore requires an empty database. No changes made.', 1;
             BEGIN TRANSACTION;
-            EXEC sys.sp_executesql N'{{(tables+"\n"+Upgrade.VersionsTable).Replace("'","''")}}';
+            EXEC sys.sp_executesql N'{{(tables+"\n"+Upgrade.VersionsTable+"\n"+DropdownValue.Schema).Replace("'","''")}}';
 
             DECLARE @catalog nvarchar(max)=N'{{json.Replace("'","''")}}';
             {{InsertRows}}
@@ -166,6 +168,10 @@ public static class CatalogExport
             INSERT dbo.CatalogVersions ([Version],AppliedUtc)
               SELECT [Version],AppliedUtc FROM OPENJSON(@catalog,'$.CatalogVersions')
               WITH ([Version] int, AppliedUtc datetime2(7));
+
+            INSERT dbo.DropdownValues (Id,Kind,ItemType,Field,Value)
+              SELECT Id,Kind,ItemType,Field,Value FROM OPENJSON(@catalog,'$.DropdownValues')
+              WITH (Id uniqueidentifier,Kind nvarchar(12),ItemType nvarchar(80),Field nvarchar(60),Value nvarchar(300));
 
             INSERT dbo.SharedModels (Id,ItemType,Definition)
               SELECT Id,ItemType,Definition FROM OPENJSON(@catalog,'$.SharedModels')

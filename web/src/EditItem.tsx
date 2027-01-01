@@ -9,7 +9,7 @@ import {Review} from './Research'
 type Props={models:SharedModel[];item:Item;items:Item[];cancel:()=>void;saved:(d:Item)=>void;lock:(busy:boolean)=>void}
 const textFields={title:'Display name',manufacturer:'Manufacturer',model:'Model',partNumber:'Part number',revision:'Revision',serial:'Serial number'}
 import {builtInTypes,collectionsFor,fitsCollection,groupsOf,preferredGroup} from './groups'
-import {Choice,choices,specOptions} from './Choice'
+import {Choice,choices,useOptions} from './Choice'
 
 export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
  const [form,edit]=useState(()=>{
@@ -76,7 +76,7 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
  const builtins=new Set(presets.map(t=>t.toLowerCase()))
  const itemTypes=[...presets,...choices(matching.map(x=>x.itemType)).filter(x=>
    x!=='Other'&&!builtins.has(x.toLowerCase()))]
- const peers=items.filter(x=>x.itemType===form.itemType&&x.id!==item.id)
+ const optionsFor=useOptions()
  const electronics=isComponent(form.collection)
  // Keep entered custom data across type changes, but drop blank fields from the previous template.
  const template=Object.hasOwn(attributes,form.itemType)?attributes[form.itemType]:[]
@@ -220,20 +220,19 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
     <div className="fields">
      {Object.entries(textFields).map(([k,label])=>k==='manufacturer'?
        <Choice key={k} label={label} value={d.manufacturer} maxLength={90}
-         values={choices([...items.map(i=>i.details.manufacturer),...(electronics?['Vishay','Texas Instruments','Murata','Panasonic','Nichicon','KEMET']:
-           ['Intel','AMD','IBM','Apple','Commodore','Motorola','Western Digital','Seagate','Sony','Nintendo','Sega'])])}
+         values={optionsFor('manufacturer')}
          change={manufacturer=>patch({manufacturer})}/>:<label key={k}>{label}<input maxLength={({title:150,manufacturer:90,model:120,partNumber:120,revision:64,serial:128})[k as keyof typeof textFields]}
         value={d[k as keyof typeof textFields]} onChange={e=>patch({[k]:e.target.value})}/></label>)}
      {!electronics&&<label>Condition<select value={d.condition} onChange={e=>patch({condition:e.target.value})}>{conditions.map(c=><option key={c}>{c}</option>)}</select></label>}
      <label>Quantity<input type="number" min={electronics?0:1} max={1000000} required value={Number.isNaN(d.quantity)?'':d.quantity} onChange={e=>patch({quantity:e.target.valueAsNumber})}/></label>
     </div>
     {!item.parentId&&<Choice label="Location" value={form.location} maxLength={100} empty="Optional"
-      values={choices(items.map(x=>x.location))} change={location=>edit({...form,location})}/>}
+      values={optionsFor('location')} change={location=>edit({...form,location})}/>}
     <small className="choice-note">Choose + Add to save a new option with the item. To rename or clear saved values, open Manage dropdowns from the navigation menu.</small>
     <section className="block">
       <h2>{form.itemType?form.itemType+' specifications':'Specifications'}</h2>
       <div className="fields">{specFields.map(k=>{
-        const options=specOptions(k,form.itemType,peers.map(p=>p.details.specs[k]??''))
+        const options=optionsFor('spec',form.itemType,k)
         if(options.length&&known.includes(k))return <Choice key={k} label={k} values={options}
           value={d.specs[k]??''} maxLength={300} change={v=>spec(k,v)}/>
         return <label key={k}>{k}

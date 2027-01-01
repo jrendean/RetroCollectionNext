@@ -26,7 +26,11 @@ Search by catalog number to find a particular copy. Select the item and open **H
 
 ## Managing dropdowns
 
-Open **Navigation menu → Manage dropdowns**. Choose a field such as **Motherboard · Expansion slots**, then a saved value. Expand the affected items to check the scope before confirming. Rename to another existing option to combine values. **Delete value** clears that field on the listed records. The change is recorded in each item's history. Locations and manufacturers apply across active items. Specifications apply only within the selected item type. Built-in suggestions and fixed policy lists stay available. If a shared model has archived copies, restore them or unlink the active items before changing shared fields.
+Open **Navigation menu → Manage dropdowns** and choose a field such as **Motherboard · Expansion slots**. Use **Add value** even before creating an item. Choose a saved option to rename it, combine it with another option or remove it. Review the affected items before confirmation. Deleting an in-use option clears that field on those active items and records the change in their history. Locations and manufacturers apply across active items. Specifications are scoped to one item type. Archived history stays intact. If a shared model has archived copies, restore them or unlink the active copies before changing shared fields.
+
+The owner's SQL table `dbo.DropdownValues` supplies the editable options. The initial migration reads the installation data file and active catalog once. Later upgrades preserve deleted and renamed options. The item editor and system builder use the SQL list, and new values saved with an item join that list in the same transaction. The separate browser demo starts from sample lists and saves edits in its tab. Rules for collection compatibility, status and condition still apply. ZIP exports include the dropdown table. Earlier backups initialize their lists on local import.
+
+In **Inventory**, **Create system** and **Archive & trash**, use **Has photo → No photo** to find records without their own pictures. Choose **Has photo** for records with pictures. The inventory export follows the filter.
 
 ## Interactive public demo
 
