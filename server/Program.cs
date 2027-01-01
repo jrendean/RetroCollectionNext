@@ -104,7 +104,7 @@ public partial class Program
         if(sandbox.Length>0)CatalogImport.Map(app,trial!,sandbox);
         app.MapGet("/api/access",(HttpContext ctx)=>new {
             local,canExport=CatalogExport.Allowed(ctx,local),sandbox,
-            ownerName=local?null:Catalog.Actor(ctx)
+            ownerName=local?null:Catalog.Actor(ctx),rememberedUntil=local?null:Access.RememberedUntil(ctx)
         });
         app.MapGet("/api/export",(HttpContext ctx,Catalog db,PhotoStore storage)=>CatalogExport.Download(ctx,db,storage,local));
         app.MapGet("/api/items",async (Catalog db)=>{

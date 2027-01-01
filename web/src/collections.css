@@ -45,6 +45,10 @@ button.link:hover,button.minimal:hover,button.text:hover{color:#102e2c}
 .account-options{width:min(255px,88vw)}
 .account-options strong{display:block;overflow-wrap:anywhere;margin:5px 12px 0}
 .account-options small{margin-top:4px;color:var(--muted)}
+.session-option{padding:5px 12px 8px}
+.session-option label{display:flex;gap:9px;align-items:start;line-height:1.4;cursor:pointer;margin:0}
+.session-option input{width:18px;height:18px;min-height:0;flex:none;margin:1px 0 0;accent-color:var(--ink)}
+.session-option small{display:block;white-space:normal;line-height:1.4;margin:6px 0 0}
 @media(max-width:480px){
  .mast .account-toggle{padding:0}
  .account-toggle .avatar{height:34px;width:34px;font-size:13px}
