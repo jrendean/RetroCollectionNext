@@ -15,7 +15,7 @@ public sealed class SharedModel
         Manufacturer=d.Manufacturer, Model=d.Model, Revision=d.Revision, PartNumber=d.PartNumber,
         Description=d.Description, Sources=d.Sources, Specs=d.Specs
     };
-    static string Signature(Details d)=>Shared(d).Encode();
+    internal static string Signature(Details d)=>Shared(d).Encode();
     internal static bool Matches(SharedModel model,string type,Details details)=>
         model.ItemType==type && model.Definition==Signature(details);
 

@@ -229,7 +229,7 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
     </div>
     {!item.parentId&&<Choice label="Location" value={form.location} maxLength={100} empty="Optional"
       values={choices(items.map(x=>x.location))} change={location=>edit({...form,location})}/>}
-    <small className="choice-note">Missing an option? Choose + Add. Saved values appear in future lists.</small>
+    <small className="choice-note">Choose + Add to save a new option with the item. To rename or clear saved values, open Manage dropdowns from the navigation menu.</small>
     <section className="block">
       <h2>{form.itemType?form.itemType+' specifications':'Specifications'}</h2>
       <div className="fields">{specFields.map(k=>{

@@ -9,6 +9,7 @@ import {active,type SharedModel,type Item,isComponent,change,endpoint,nameOf,whe
 import {collections,groupsOf,newItem} from './groups'
 import {Collections,InventoryList,Thumbnail} from './Collections'
 import {EditItem} from './EditItem'
+import {ManageChoices} from './ManageChoices'
 import {Gallery,EditPhotos} from './Photos'
 import {Build,Workshop} from './Workshop'
 import './collections.css'
@@ -66,7 +67,7 @@ function App(){
    display(page.screen,message)
  })
  const source=navigation.previous
- const backLabel=source?.screen==='archive'?'Archive & trash':source?.screen==='models'?'Shared models':
+ const backLabel=source?.screen==='choices'?'Manage dropdowns':source?.screen==='archive'?'Archive & trash':source?.screen==='models'?'Shared models':
    source?.screen==='inventory'?source.group||'Inventory':source?.screen==='detail'?'Previous item':'Collections'
  const browsing={filters:browse,changeFilters:(changes:Partial<typeof browse>)=>setBrowse(old=>({...old,...changes}))}
  function display(next:Screen,message=''){
@@ -219,6 +220,7 @@ function App(){
          {filters.map(c=><button key={c} onClick={()=>view(c)}>{c}<ChevronRight/></button>)}
          <hr/>
          <button onClick={()=>{if(leave()){go('models');void refresh()}}}><Library/>Shared models</button>
+         <button onClick={()=>{if(leave()){go('choices');void refresh()}}}><Layers/>Manage dropdowns</button>
          <button onClick={()=>{if(leave()){go('archive');void refresh()}}}><Trash2/>Archive &amp; trash</button>
          <button onClick={()=>{toggle(false);void refresh()}}><RefreshCw/>Refresh catalog</button>
          {canExport&&<button onClick={()=>{toggle(false);backup.current?.showModal()}}><Download/>Export catalog</button>}
@@ -272,6 +274,7 @@ function App(){
   </dialog>}
   {error&&<p role="alert">{error} <button onClick={()=>{if(!leave())return;void refresh(true)}} disabled={busy}>Reload</button></p>}
   {notice&&<p role="status" className="notice">{notice}</p>}
+  {screen==='choices'&&<ManageChoices items={items} busy={busy} lock={setBusy} refresh={refresh} back={back}/>}
   {screen==='loading'&&!error&&<p>Connecting to your catalog…</p>}
   {(screen==='archive'||screen==='models')&&<Records key={screen} {...browsing} items={allRows} models={models} open={props.open} library={screen==='models'} add={copy}/>}
   {preview&&screen==='home'&&<section className="try-catalog" aria-label="Demo activities">
