@@ -46,6 +46,7 @@ function App(){
  const [index,show]=useState(0)
  const [menu,toggle]=useState<false|'nav'|'account'>(false)
  const [ownerName,setOwnerName]=useState('')
+ const [rememberedUntil,remember]=useState<string|null>(null)
  const [mobile,find]=useState(false)
  const [busy,setBusy]=useState(false)
  const [error,report]=useState('')
@@ -120,6 +121,7 @@ function App(){
      const access=await mode.json()
      setLocal(access.local)
      if(!preview)setOwnerName(access.local?'':access.ownerName||'Catalog owner')
+     remember(access.rememberedUntil??null)
      setSandbox(access.sandbox??'')
      setCanExport(access.canExport===true)
      const rows:Item[]=[...await list.json(),...await past.json()]
@@ -181,6 +183,14 @@ function App(){
      const d:Item=await (await request(endpoint(record)+'/photos',{method:'PUT',body:data})).json()
      commit(d,'Photos saved',Math.min(i,Math.max(0,d.photos.length-1)))
    }catch(e){fail(e)}finally{setBusy(false)}
+ }
+ async function changeSession(){
+    if(preview||local||busy)return
+    setBusy(true);report('')
+    try{
+      const result=await request('session/'+(!rememberedUntil),{method:'POST'})
+      remember((await result.json()).rememberedUntil)
+    }catch(e){toggle(false);fail(e)}finally{setBusy(false)}
  }
  async function logout(){
     if(preview||local||busy)return
@@ -252,6 +262,14 @@ function App(){
         {menu==='account'&&<div className="flyout account-options">
           <strong>{ownerName}</strong>
           <small>Catalog owner</small>
+          <hr/>
+          <div className="session-option">
+            <button type="button" role="switch" aria-checked={!!rememberedUntil} aria-disabled={busy}
+              aria-describedby="session-state" onClick={()=>void changeSession()}>
+              <span>Stay signed in for 7 days on this device</span><span className="session-track" aria-hidden="true"/>
+            </button>
+            <small id="session-state" role="status">{rememberedUntil?'Signed in until '+new Date(rememberedUntil).toLocaleString():'Use only on a private device.'}</small>
+          </div>
           <hr/>
           <button onClick={()=>{toggle(false);if(leave())void logout()}}><LogOut/>Sign out</button>
         </div>}

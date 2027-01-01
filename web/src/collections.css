@@ -45,11 +45,18 @@ button.link:hover,button.minimal:hover,button.text:hover{color:#102e2c}
 .account-options{width:min(255px,88vw)}
 .account-options strong{display:block;overflow-wrap:anywhere;margin:5px 12px 0}
 .account-options small{margin-top:4px;color:var(--muted)}
+.session-option{padding-bottom:5px}
+.session-option .session-track{display:flex;align-items:center;flex:none;padding:3px;border-radius:20px;background:#596875;width:36px;height:22px}
+.session-track::before{content:'';display:block;width:16px;height:16px;border-radius:50%;background:white}
+[aria-checked=true] .session-track{background:#126450;justify-content:flex-end}
+.account-options .session-option small{white-space:normal;line-height:1.4;margin:0 12px}
 @media(max-width:480px){
  .mast .account-toggle{padding:0}
  .account-toggle .avatar{height:34px;width:34px;font-size:13px}
 }
-@media(max-width:388px){
+/* Keep the flyout anchored on the right even if wider system fonts wrap the header. */
+.nav-inner .account{margin-left:auto}
+@media(max-width:410px){
  .nav-inner:has(.account) .wordmark>span{display:none}
 }
 .site-credit{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:auto;width:min(1120px,91%);font-size:14px}

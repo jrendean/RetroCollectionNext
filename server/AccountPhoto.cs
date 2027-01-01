@@ -52,6 +52,13 @@ internal static class AccountPhoto
         return Results.NoContent();
     }
 
+    public static void SetExpiration(AuthenticationProperties ticket,IMemoryCache cache)
+    {
+        if(ticket.Items.TryGetValue(SessionKey,out var key)&&key!=null&&
+           cache.TryGetValue<byte[]>(key,out var photo)&&photo!=null&&ticket.ExpiresUtc is DateTimeOffset end)
+            cache.Set(key,photo,end);
+    }
+
     public static void Forget(AuthenticationProperties? ticket,IMemoryCache cache)
     {
         if(ticket?.Items.TryGetValue(SessionKey,out var key)==true&&key!=null)cache.Remove(key);

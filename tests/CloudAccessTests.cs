@@ -265,6 +265,41 @@ public class CloudAccessTests
             return await client.SendAsync(message);
         }
         const string avatar="/api/account-photo";
+        Assert.Equal(TimeSpan.FromHours(8),cookies.ExpireTimeSpan);
+        Assert.False(cookies.SlidingExpiration);
+        const string persistent="/api/session/true";
+        Assert.Equal(HttpStatusCode.Forbidden,(await client.PostAsync(persistent,null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await AsAccount(owner,persistent,new StringContent(""))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await AsAccount(Guid.NewGuid().ToString(),persistent,apiLogout:true)).StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed,(await AsAccount(owner,persistent)).StatusCode);
+        var signedInAt=DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()).AddHours(-2);
+        var standard=new AuthenticationProperties {IssuedUtc=signedInAt,ExpiresUtc=signedInAt.AddHours(8)};
+        async Task<AuthenticationProperties> Persist(bool enabled,AuthenticationProperties prior)
+        {
+            using var reply=await AsAccount(owner,enabled?persistent:"/api/session/false",apiLogout:true,session:prior);
+            Assert.Equal(HttpStatusCode.OK,reply.StatusCode);
+            var header=reply.Headers.GetValues("Set-Cookie").Single(c=>c.StartsWith(cookies.Cookie.Name+"="));
+            Assert.Equal(enabled,header.Contains("expires=",StringComparison.OrdinalIgnoreCase));
+            Assert.Contains("secure",header,StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("httponly",header,StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("samesite=lax",header,StringComparison.OrdinalIgnoreCase);
+            var updated=cookies.TicketDataFormat.Unprotect(header.Split(';')[0].Split('=',2)[1])!;
+            Assert.Equal(owner,updated.Principal.FindFirst("oid")!.Value);
+            Assert.Equal(signedInAt,updated.Properties.IssuedUtc);
+            Assert.Equal(enabled,updated.Properties.IsPersistent);
+            Assert.Empty(updated.Properties.GetTokens());
+            return updated.Properties;
+        }
+        var trusted=await Persist(true,standard);
+        Assert.Equal(signedInAt.AddDays(7),trusted.ExpiresUtc);
+        using var repeat=await AsAccount(owner,persistent,apiLogout:true,session:trusted);
+        Assert.Equal(HttpStatusCode.OK,repeat.StatusCode);
+        Assert.False(repeat.Headers.Contains("Set-Cookie"));
+        var limited=await Persist(false,trusted);
+        Assert.True(limited.ExpiresUtc<=DateTimeOffset.UtcNow.AddHours(8));
+        Assert.Equal(signedInAt.AddDays(7),(await Persist(true,limited)).ExpiresUtc);
+        var expired=new AuthenticationProperties{IssuedUtc=signedInAt.AddDays(-8),ExpiresUtc=signedInAt.AddDays(-1),IsPersistent=true};
+        Assert.Equal(HttpStatusCode.Unauthorized,(await AsAccount(owner,persistent,apiLogout:true,session:expired)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent,(await AsAccount(owner,avatar)).StatusCode);
         var thumbnail=new byte[]{0xff,0xd8,0x22,0xff,0xd9};
         HttpResponseMessage Image(byte[] data,string type="image/jpeg")

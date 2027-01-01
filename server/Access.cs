@@ -11,6 +11,35 @@ using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 
 public static class Access
 {
+    static readonly TimeSpan Standard=TimeSpan.FromHours(8);
+    static readonly TimeSpan Remembered=TimeSpan.FromDays(7);
+
+    public static DateTimeOffset? RememberedUntil(HttpContext ctx)
+    {
+        var session=ctx.Features.Get<IAuthenticateResultFeature>()?.AuthenticateResult?.Properties;
+        return session?.IsPersistent==true?session.ExpiresUtc:null;
+    }
+
+    static async Task<IResult> SetPersistence(bool remember,HttpContext ctx)
+    {
+        const string scheme=CookieAuthenticationDefaults.AuthenticationScheme;
+        var ticket=await ctx.AuthenticateAsync(scheme);
+        var session=ticket.Properties;
+        if(!ticket.Succeeded||ticket.Principal==null||session?.IssuedUtc is not DateTimeOffset start ||
+           session.ExpiresUtc==null)return Results.Unauthorized();
+        if(remember!=session.IsPersistent){
+            // Anchor the maximum to the original sign-in, even after repeated toggles.
+            var end=start+Remembered;
+            var normal=DateTimeOffset.UtcNow+Standard;
+            session.ExpiresUtc=remember||normal>end?end:normal;
+            session.IsPersistent=remember;
+            session.AllowRefresh=false;
+            await ctx.SignInAsync(scheme,ticket.Principal,session);
+            AccountPhoto.SetExpiration(session,ctx.RequestServices.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>());
+        }
+        return Results.Ok(new {rememberedUntil=remember?session.ExpiresUtc:null});
+    }
+
     public static bool IsLocalTrial(WebApplicationBuilder builder) =>
         builder.Environment.IsDevelopment() && builder.Configuration["LocalTrial"]=="true" &&
         string.IsNullOrWhiteSpace(builder.Configuration["WEBSITE_SITE_NAME"]) &&
@@ -37,7 +66,7 @@ public static class Access
             opt.Cookie.HttpOnly=true;
             opt.Cookie.SameSite=SameSiteMode.Lax;
             opt.Cookie.SecurePolicy=CookieSecurePolicy.Always;
-            opt.ExpireTimeSpan=TimeSpan.FromHours(8);
+            opt.ExpireTimeSpan=Standard;
             opt.SlidingExpiration=false;
             opt.Events.OnSigningOut=ctx=>{
                 var ticket=ctx.HttpContext.Features.Get<IAuthenticateResultFeature>()?.AuthenticateResult?.Properties;
@@ -199,6 +228,7 @@ public static class Access
                 else await ctx.ChallengeAsync(new AuthenticationProperties{RedirectUri="/catalog"});
             });
             app.MapGet("/api/account-photo",AccountPhoto.Get);
+            app.MapPost("/api/session/{remember:bool}",SetPersistence);
             app.MapPost("/sign-out",async (HttpContext ctx,IAntiforgery antiforgery)=>{
                 // Check the script-free form token against the already authenticated owner.
                 if(!await antiforgery.IsRequestValidAsync(ctx))return Results.StatusCode(403);
