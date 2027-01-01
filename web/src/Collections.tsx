@@ -1,3 +1,4 @@
+import {thumbnail} from './media'
 import type {BrowseProps} from './navigation'
 import {useEffect,useState,useRef} from 'react'
 import {LayoutGrid,List,ChevronRight,ChevronLeft,Plus,ArrowUpRight,Box,Download,RefreshCw,Boxes,Layers} from 'lucide-react'
@@ -31,7 +32,8 @@ function Artwork({name,itemType=''}:{name:string;itemType?:string}){
 }
 
 export function Thumbnail({item}:{item:Item}){
- const src=item.photos[0]
+ const first=item.photos[0]
+ const src=first&&(item.thumbnail??thumbnail(first))
  const [failed,fail]=useState('')
  if(src&&failed!==src)return <img src={src} alt="" loading="lazy" onError={()=>fail(src)}/>
  return <span className="missing"><Artwork name={item.collection} itemType={item.itemType}/></span>
@@ -136,13 +138,12 @@ function properties(items:Item[],type:string,selected:Record<string,string>){
 }
 
 export function PhotoFilter({filters,changeFilters}:BrowseProps){
- return <select aria-label="Has photo" value={filters.photo} onChange={e=>changeFilters({photo:e.target.value})}>
-   <option value="">All photo statuses</option><option value="no">No photo</option><option value="yes">Has photo</option>
- </select>
+ return <label className="tick photo-filter"><input type="checkbox" checked={filters.noPhoto}
+   onChange={e=>changeFilters({noPhoto:e.target.checked})}/>No photo</label>
 }
 
-export function matchesPhoto(item:Item,photo:string){
- return !photo||Boolean(item.photos.length)===(photo==='yes')
+export function matchesPhoto(item:Item,missing:boolean){
+ return !missing||item.photos.length===0
 }
 
 export function matchesSpecs(item:Item,selected:Record<string,string>){
@@ -205,8 +206,8 @@ export function InventoryList({items,open,add,view,group,term,clear,refresh,buil
  const kind=(type:string)=>changeFilters({type,specs:{}})
  const filter=(status:string)=>changeFilters({status})
  const inGroup=(d:Item)=>!group||normalize(d.collection)===normalize(group)
- const found=filterCatalog(items,term,'',type,state).filter(d=>inGroup(d)&&matchesPhoto(d,filters.photo)&&matchesSpecs(d,specs))
- const hasFilter=!!(state||type||term||filters.photo)
+ const found=filterCatalog(items,term,'',type,state).filter(d=>inGroup(d)&&matchesPhoto(d,filters.noPhoto)&&matchesSpecs(d,specs))
+ const hasFilter=!!(state||type||term||filters.noPhoto)
  return <>
   <div className="page-title">
     <div><h1>{group||'Inventory'}</h1><p role="status">{count(found.length)}{hasFilter?' matching your filters':''}</p></div>
@@ -217,7 +218,7 @@ export function InventoryList({items,open,add,view,group,term,clear,refresh,buil
     </div>
   </div>
   <InventoryFilters items={items.filter(inGroup)} grid={grid} layout={layout} filters={filters} changeFilters={changeFilters}
-    clear={hasFilter?()=>{changeFilters({type:'',status:'',specs:{},photo:''});clear()}:undefined}
+    clear={hasFilter?()=>{changeFilters({type:'',status:'',specs:{},noPhoto:false});clear()}:undefined}
     collection={<select aria-label="Filter collection" value={group} onChange={e=>{kind('');filter('');view(e.target.value)}}>
       <option value="">All collections</option>{options(groupsOf(items))}</select>}
     status={<select aria-label="Filter status" value={state} onChange={e=>filter(e.target.value)}>
@@ -225,7 +226,7 @@ export function InventoryList({items,open,add,view,group,term,clear,refresh,buil
         'Loose','Installed','Assemblies',...(isComponent(group)?[]:conditions)])}</select>}/>
   {!found.length?<div className="nothing sheet">
    <Layers/><h2>{hasFilter?'No matching items':group?'No items in '+group+' yet':'Your inventory is empty'}</h2>
-   {hasFilter?<button onClick={()=>{changeFilters({type:'',status:'',specs:{},photo:''});clear();view('')}}>Show all items</button>:
+   {hasFilter?<button onClick={()=>{changeFilters({type:'',status:'',specs:{},noPhoto:false});clear();view('')}}>Show all items</button>:
      <button className="primary" onClick={()=>add(group)}><Plus/>Add first item</button>}
   </div>:grid?<section className="inventory-grid">
     {found.map(d=><ItemCard key={d.id} item={d} open={open}/>)}

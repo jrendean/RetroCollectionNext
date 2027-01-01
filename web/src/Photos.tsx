@@ -1,7 +1,8 @@
+import {PhotoViewer} from './PhotoViewer'
 import {useDraft} from './navigation'
 import { useEffect, useState, useRef, type ChangeEvent, type FormEvent } from 'react'
-import { Monitor, Camera, Images, Check, Inbox, Trash2, ScanLine, ArrowLeft, Plus, MapPin, ChevronRight, RefreshCw, LockKeyhole, CircleCheck, Maximize2 } from 'lucide-react'
-import { request, validate, limit, type Shot } from './media'
+import { Star, Monitor, Camera, Images, Check, Inbox, Trash2, ScanLine, ArrowLeft, Plus, MapPin, ChevronRight, RefreshCw, LockKeyhole, CircleCheck, Maximize2 } from 'lucide-react'
+import { displayPhoto,thumbnail, request, validate, limit, type Shot } from './media'
 import {type Item as Draft} from './catalog'
 
 function Photo({src,alt}:{src:string;alt:string}) {
@@ -10,28 +11,31 @@ function Photo({src,alt}:{src:string;alt:string}) {
     : <img alt={alt} src={src} onError={()=>setFailed(true)}/>
 }
 
-export function Gallery({photos,index,select,remove}:{photos:string[]; index:number; select:(i:number)=>void; remove?:()=>void}) {
-  const modal = useRef<HTMLDialogElement>(null)
+export function Gallery({photos,index,select,remove,primary=0,mark,busy}:{primary?:number;mark?:(src:string)=>void;busy?:boolean;photos:string[]; index:number; select:(i:number)=>void; remove?:()=>void}) {
+  const [large,enlarge]=useState(false)
   return <>
     <div className="viewer">
-      <button type="button" className="enlarge" aria-label="Enlarge photo" onClick={()=>modal.current?.showModal()}>
-        <Photo key={photos[index]} src={photos[index]} alt={'Photo '+(index+1)}/><Maximize2/>
+      <button type="button" className="enlarge" aria-label="Enlarge photo" onClick={()=>enlarge(true)}>
+        <Photo key={photos[index]} src={displayPhoto(photos[index])} alt={'Photo '+(index+1)}/><Maximize2/>
       </button>
     </div>
     <div className="thumbs">
-      {photos.map((p,i)=><button key={p} type="button" aria-label={'View photo '+(i+1)} aria-pressed={i===index} onClick={()=>select(i)}>
-        <Photo src={p} alt=""/>
+      {photos.map((p,i)=><button key={p} type="button" aria-label={'View photo '+(i+1)} aria-pressed={i===index} data-default={i===primary} title={i===primary?"Default photo":undefined} onClick={()=>select(i)}>
+        <Photo src={thumbnail(p)} alt=""/>{i===primary&&<Star aria-hidden="true" className="default-star"/>}
       </button>)}
       {remove && <button className="remove" type="button" aria-label="Remove selected photo" onClick={remove}><Trash2/></button>}
     </div>
-    <dialog ref={modal}>
-      <Photo key={photos[index]} src={photos[index]} alt="Full size"/>
-      <button type="button" onClick={()=>modal.current?.close()}>Close</button>
-    </dialog>
+    {large&&<PhotoViewer src={displayPhoto(photos[index])} close={()=>enlarge(false)}/>}
+    {mark&&<div className="default-action">
+      {index===primary?<span><Check/>Default photo</span>:
+        <button type="button" disabled={busy} onClick={()=>mark(photos[index])}><Star/>Set as default</button>}
+      <small>Shown first in inventory and collections.</small>
+    </div>}
   </>
 }
 
-export function PhotoPicker({photos,index,select,add,remove,busy}:{
+export function PhotoPicker({photos,index,select,add,remove,busy,primary,mark}:{
+  primary:number;mark:(src:string)=>void;
   photos:string[];index:number;select:(i:number)=>void;add:(files:File[])=>void;remove:()=>void;busy:boolean
 }){
   const camera=useRef<HTMLInputElement>(null)
@@ -44,7 +48,7 @@ export function PhotoPicker({photos,index,select,add,remove,busy}:{
   }
   return <>
     <div className="heading"><h2>Photos</h2><small>{photos.length} / {limit}</small></div>
-    {photos.length ? <Gallery photos={photos} index={index} select={select} remove={busy?undefined:remove}/>
+    {photos.length ? <Gallery photos={photos} index={index} select={select} primary={primary} mark={mark} busy={busy} remove={busy?undefined:remove}/>
       : <button type="button" className="empty" disabled={busy} onClick={()=>camera.current?.click()}>
         <span className="badge"><ScanLine/></span>
         <b>Photograph the item</b><span>Start with the front, then add labels or markings.</span>
@@ -69,7 +73,9 @@ export function EditPhotos({item,initial,busy,cancel,save}:{
   const previews=useRef(new Set<string>())
   const photos=[...kept,...newShots.map(s=>s.preview)]
   const removed=item.photos.filter(url=>!kept.includes(url))
-  const changed=!!(newShots.length||removed.length)
+  const [cover,mark]=useState<string>()
+  const primary=Math.max(0,photos.indexOf(cover??''))
+  const changed=!!(newShots.length||removed.length||primary)
   useDraft(changed,busy)
   useEffect(()=>{
     const urls=previews.current
@@ -103,10 +109,12 @@ export function EditPhotos({item,initial,busy,cancel,save}:{
     data.set('version',item.photoVersion)
     removed.forEach(url=>data.append('remove',url.split('/').pop()!))
     newShots.forEach(p=>data.append('photos',p.file))
-    save(data,index)
+    if(primary)data.set('primary',String(primary))
+    // Promotion moves one photo to the front. Keep viewing the same original.
+    save(data,index===primary?0:index<primary?index+1:index)
   }
   return <>
-    <PhotoPicker {...{photos,index,select,add,remove,busy}}/>
+    <PhotoPicker {...{photos,index,select,add,remove,busy,primary,mark}}/>
     {error&&<p role="alert">{error}</p>}
     {removed.length>0&&<p className="pending" role="status">Saving will remove {removed.length} saved photo{removed.length===1?'':'s'} from this item.{!photos.length?' The item will have no photos.':''}</p>}
     <div className="actions">

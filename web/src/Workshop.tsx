@@ -56,7 +56,7 @@ export function Build({items,cancel,done,initial}:{initial?:string;items:Item[];
  const [q,search]=useState('')
  const [filters,setFilters]=useState(emptyFilters)
  const {grid,layout}=useInventoryLayout()
- const filtered=!!(q||filters.type||filters.photo)
+ const filtered=!!(q||filters.type||filters.noPhoto)
  function reset(){
    search('')
    setFilters(emptyFilters)
@@ -67,7 +67,7 @@ export function Build({items,cancel,done,initial}:{initial?:string;items:Item[];
  useDraft(!!(title||location||collection!==initialCollection||selected.length),busy)
  const [key]=useState(()=>crypto.randomUUID())
  const available=items.filter(d=>availablePart(collection,d))
- const matches=filterCatalog(available,q,'',filters.type,'').filter(d=>matchesPhoto(d,filters.photo)&&matchesSpecs(d,filters.specs))
+ const matches=filterCatalog(available,q,'',filters.type,'').filter(d=>matchesPhoto(d,filters.noPhoto)&&matchesSpecs(d,filters.specs))
  const attached=assemblyParts(items)
  const parts=selected.flatMap(d=>[d,...(attached.get(d.id)??[])])
  const boards=parts.filter(board).length

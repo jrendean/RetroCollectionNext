@@ -9,7 +9,7 @@ export type SharedModel={id:string;itemType:string;version:string;copies:number;
 export type Ownership='Owned'|'Loaned'|'Sold'|'Retired'
 export type Item={
   modelId?:string|null;ownership?:Ownership;statusDate?:string|null;trashedUtc?:string|null
-  id:string; collection:string; createdUtc:string; photos:string[]; photoVersion:string; inInventory:boolean
+  id:string; collection:string; createdUtc:string; photos:string[]; thumbnail?:string; photoVersion:string; inInventory:boolean
   itemType:string; location:string; notes:string; details:Profile; version:string; parentId:string|null;slot:string|null
 }
 import policy from './collection-rules.json'

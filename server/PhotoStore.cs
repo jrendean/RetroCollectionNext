@@ -3,7 +3,7 @@ using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Microsoft.EntityFrameworkCore;
 
-public sealed class PhotoStore
+public sealed partial class PhotoStore
 {
     private readonly BlobContainerClient container;
 
@@ -111,7 +111,10 @@ public sealed class PhotoStore
 
     public async Task Discard(Guid id,string file)
     {
-        try { await Blob(id,file).DeleteIfExistsAsync(); }
+        try {
+            await Blob(id,file).DeleteIfExistsAsync();
+            await Small(id,file).DeleteIfExistsAsync();
+        }
         catch(RequestFailedException ex) {
             // SQL remains the access boundary. A cleanup failure must not turn a saved edit into a retry.
             System.Diagnostics.Trace.TraceWarning("Unreferenced original pending cleanup for {0}: {1}",id,ex.Status);

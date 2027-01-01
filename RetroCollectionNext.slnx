@@ -96,6 +96,7 @@
     <File Path="web/src/EditItem.tsx" />
     <File Path="web/src/ImportBackup.tsx" />
     <File Path="web/src/ManageChoices.tsx" />
+    <File Path="web/src/PhotoViewer.tsx" />
     <File Path="web/src/Photos.tsx" />
     <File Path="web/src/Records.tsx" />
     <File Path="web/src/Research.tsx" />

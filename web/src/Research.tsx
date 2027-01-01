@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react'
 import {Sparkles,ExternalLink,Check} from 'lucide-react'
 import {type Item,endpoint,nameOf,change} from './catalog'
-import {request} from './media'
+import {request,thumbnail} from './media'
 import {useRef} from 'react'
 
 type Feature={provider:string;enabled:boolean;model:string;search:boolean;count:number;daily:number}
@@ -87,7 +87,7 @@ export function Review({item,fields,requestId,apply}:Props){
             <label className="tick" key={k}><input type="checkbox" checked={selected.includes(k)}
               onChange={()=>select(toggle(selected,k))}/>{fieldLabel(k)} · {v}</label>)}
           <div className="checkphotos">{item.photos.map((p,i)=>
-            <label key={p}><img src={p} alt=""/><input type="checkbox" checked={photos.includes(p)}
+            <label key={p}><img src={thumbnail(p)} alt="" loading="lazy"/><input type="checkbox" checked={photos.includes(p)}
               disabled={!photos.includes(p)&&photos.length>=2} onChange={()=>choose(toggle(photos,p))}/> Photo {i+1}</label>)}</div>
           <small>Up to two reduced JPEGs. Text visible in a photo is shared too.</small>
           {config.search&&<label className="tick"><input type="checkbox" checked={search}
