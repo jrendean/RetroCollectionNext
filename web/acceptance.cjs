@@ -481,7 +481,7 @@ async function check(){
      await account.click()
      assert.equal(await page.locator('.nav-popup .flyout').count(),0)
      await page.locator('.account-options').getByText('Ada Robin Lovelace',{exact:true}).waitFor()
-     const stay=page.getByRole('checkbox',{name:/Stay signed in for 7 days/})
+     const stay=page.getByRole('switch',{name:/Stay signed in for 7 days/})
      let remembered=false
      await page.route('**/api/session/*',route=>{
        const req=route.request()
@@ -489,21 +489,23 @@ async function check(){
        remembered=req.url().endsWith('/true')
        return route.fulfill({json:{rememberedUntil:remembered?new Date(Date.now()+7*86400000).toISOString():null}})
      })
-     assert(!await stay.isChecked())
+     assert.equal(await stay.getAttribute('aria-checked'),'false')
      await stay.scrollIntoViewIfNeeded()
      assert(await stay.evaluate(el=>{
        const r=el.getBoundingClientRect()
-       return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight
+       return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&r.height>=44
      }))
      await stay.focus()
      await stay.press('Space')
      await page.getByText(/Signed in until/).waitFor()
-     assert(remembered&&await stay.isChecked())
+     assert(remembered)
+     assert.equal(await stay.getAttribute('aria-checked'),'true')
      await fits()
      assert(await stay.evaluate(el=>el===document.activeElement))
-     await page.locator('.session-option label').click()
+     await stay.click()
      await page.getByText('Use only on a private device.').waitFor()
-     assert(!remembered&&!await stay.isChecked())
+     assert(!remembered)
+     assert.equal(await stay.getAttribute('aria-checked'),'false')
      await fits()
      await page.keyboard.press('Escape')
      assert(await account.evaluate(el=>el===document.activeElement))

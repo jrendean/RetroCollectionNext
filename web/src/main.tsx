@@ -264,9 +264,11 @@ function App(){
           <small>Catalog owner</small>
           <hr/>
           <div className="session-option">
-            <label><input type="checkbox" checked={!!rememberedUntil} aria-disabled={busy} onChange={()=>void changeSession()}/>
-              Stay signed in for 7 days on this device</label>
-            <small role="status">{rememberedUntil?'Signed in until '+new Date(rememberedUntil).toLocaleString():'Use only on a private device.'}</small>
+            <button type="button" role="switch" aria-checked={!!rememberedUntil} aria-disabled={busy}
+              aria-describedby="session-state" onClick={()=>void changeSession()}>
+              <span>Stay signed in for 7 days on this device</span><span className="session-track" aria-hidden="true"/>
+            </button>
+            <small id="session-state" role="status">{rememberedUntil?'Signed in until '+new Date(rememberedUntil).toLocaleString():'Use only on a private device.'}</small>
           </div>
           <hr/>
           <button onClick={()=>{toggle(false);if(leave())void logout()}}><LogOut/>Sign out</button>
