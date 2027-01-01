@@ -16,11 +16,17 @@ A successful main run produces a release ZIP. The production job checks the curr
 
 The catalog’s left menu contains collection, system and backup commands. The monitor wordmark links back to the website. The round account button shows a Microsoft profile photo when available and initials otherwise. Open it to see the owner's name. **Sign out** ends this site's session and returns to the landing page. Other Microsoft apps retain their sessions. The next visit to the signed-out catalog requires explicit Microsoft sign-in. The owner can also sign out on the landing page.
 
+The owner session lasts up to eight hours from sign-in, including while active. Browsers may discard the session cookie when closed. The Microsoft directory profile used by the app can have a different picture from a personal Microsoft account. Check the directory photo on [My Account](https://myaccount.microsoft.com/) and sign out and back in after it updates.
+
 At sign-in Microsoft may ask for delegated **User.Read** permission. After validating the owner, the server requests a 96×96 JPEG from [Microsoft Graph](https://learn.microsoft.com/en-us/graph/api/profilephoto-get?view=graph-rest-1.0) and discards the access token. It holds the thumbnail in memory for up to eight hours and removes it on sign-out. A cache miss shows initials until the next sign-in. Use `/catalog?photo=off` to sign in with initials only if consent is unavailable.
 
 Both sites use the same monitor icon and publish a site-wide exclusion in `/robots.txt`, HTML robots directives, `X-Robots-Tag` response headers and a text and data mining reservation at `/.well-known/tdmrep.json`. These requests depend on client cooperation. Content already indexed may require a search engine removal request. Public resources can still be copied. Owner verification protects every hosted private asset, original, export and API.
 
 Search by catalog number to find a particular copy. Select the item and open **History** to see its catalog ID. Cards and lists use human-readable labels.
+
+## Managing dropdowns
+
+Open **Navigation menu → Manage dropdowns**. Choose a field such as **Motherboard · Expansion slots**, then a saved value. Expand the affected items to check the scope before confirming. Rename to another existing option to combine values. **Delete value** clears that field on the listed records. The change is recorded in each item's history. Locations and manufacturers apply across active items. Specifications apply only within the selected item type. Built-in suggestions and fixed policy lists stay available. If a shared model has archived copies, restore them or unlink the active items before changing shared fields.
 
 ## Interactive public demo
 

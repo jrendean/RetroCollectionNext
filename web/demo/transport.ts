@@ -150,6 +150,7 @@ type Payload={
   title:string;location:string;collection:string;itemType:string;notes:string;details:Profile
   components:Record<string,string>;parent:string|null;slot:string;text:string
   shared?:{id:string|null;updateCopies?:boolean};acceptedRuns?:string[]
+  kind:string;field:string;value:string;replacement:string;versions:Record<string,string>
 } & Parameters<typeof transition>[2]
 
 function save(db:Catalog){
@@ -180,6 +181,33 @@ async function handle(db:Catalog,path:string,op:RequestInit){
   const body:Payload=typeof op.body==='string'?JSON.parse(op.body):{}
   if(path==='access')return {local:true,canExport:false}
   if(path==='models')return models(db)
+  if(path==='choices'&&method==='POST'){
+    const rows=db.items.filter(d=>{
+      if(!active(d))return false
+      const current=body.kind==='location'?d.location:body.kind==='manufacturer'?d.details.manufacturer:
+        d.itemType===body.itemType?d.details.specs[body.field]:undefined
+      return current?.trim().toLowerCase()===body.value.toLowerCase()
+    })
+    ensure(rows.length&&rows.length===Object.keys(body.versions).length&&rows.every(d=>body.versions[d.id]===d.version),
+      'Items changed. Refresh before saving.')
+    for(const d of rows){
+      if(body.kind==='location')d.location=body.replacement
+      else{
+        if(body.kind==='manufacturer')d.details.manufacturer=body.replacement
+        else if(body.replacement)d.details.specs[body.field]=body.replacement
+        else delete d.details.specs[body.field]
+        if(d.modelId){
+          ensure(!db.items.some(other=>other.modelId===d.modelId&&!active(other)),'Restore archived copies first.')
+          const model=db.models.find(m=>m.id===d.modelId)
+          ensure(model,'Refresh the shared model.')
+          model.version=version()
+          Object.assign(model.details,shared(d.details))
+        }
+      }
+      touch(db,d,'Updated '+(body.field||body.kind)+' from '+body.value+' to '+(body.replacement||'blank')+'.')
+    }
+    return {count:rows.length}
+  }
   if(path==='archive')return db.items.filter(i=>!active(i))
   if(route==='research')return simulate(db,id)
   if(path==='systems'){

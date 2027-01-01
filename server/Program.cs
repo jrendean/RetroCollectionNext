@@ -97,6 +97,7 @@ public partial class Program
         });
         Access.Protect(app,certificate);
         Inventory.Map(app);
+        app.MapPost("/api/choices",ChoiceEdit.Apply);
         SharedModel.Map(app);
         Lifecycle.Map(app);
         app.Services.GetRequiredService<Research>().Map(app);

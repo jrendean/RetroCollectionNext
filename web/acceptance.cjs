@@ -32,6 +32,7 @@ async function check(){
    await status(await anon.get('/api/export',{headers:{'Sec-Fetch-Site':'same-site'}}),403)
    await status(await anon.get('/api/items'),200)
    await status(await anon.post('/api/items'),403)
+   await status(await anon.post('/api/choices'),403)
    await status(await anon.get('/api/items',{headers:{'Sec-Fetch-Site':'cross-site'}}),403)
    await status(await anon.get('/api/items',{headers:{Host:'untrusted.example'}}),400)
    await status(await api.post('/api/pair'),404)
@@ -85,7 +86,44 @@ async function check(){
    }
    const atx=await hardware('Motherboard',{'Form factor':'ATX',Chipset:'TX'})
    const at=await hardware('Motherboard',{'Form factor':'AT',Chipset:'HX'})
+   const slots='PCI '+token
+   const boards=await Promise.all(['TX','HX'].map(Chipset=>hardware('Motherboard',{Chipset,'Expansion slots':slots})))
+   const scope={kind:'spec',itemType:'Motherboard',field:'Expansion slots',value:slots,replacement:'PCI and ISA',
+     versions:Object.fromEntries(boards.map(d=>[d.id,d.version]))}
+   const updateValues=data=>api.post('/api/choices',{data})
+   await status(await updateValues({...scope,kind:'version'}),400)
+   await status(await updateValues({...scope,replacement:'x'.repeat(301)}),400)
+   await status(await updateValues({...scope,versions:{[boards[0].id]:boards[0].version}}),409)
+   await status(await updateValues({...scope,field:'Chipset'}),409)
+   assert.equal((await status(await updateValues(scope),200)).count,2)
+   await status(await updateValues({...scope,value:scope.replacement,replacement:''}),409)
+   for(const b of boards){
+     const fresh=await read(b)
+     assert.equal(fresh.details.specs['Expansion slots'],scope.replacement)
+     assert.equal(fresh.details.specs.Chipset,b.details.specs.Chipset)
+   }
    const scsi=await hardware('Hard drive',{Interface:'SCSI',Capacity:'1 GB'})
+   const partName='Sample '+token
+   const standalone=await hardware('Sound card',{Bus:'PCI'})
+   const identified=await status(await put(standalone,{manufacturer:partName,model:'Model '+token}),200)
+   const owner=await status(await api.post(item(identified)+'/model',{headers:version(identified)}),200)
+   const linked=await promote(await make('Sound card',false))
+   const library=async()=> (await status(await api.get('/api/models'),200)).find(m=>m.id===owner.modelId)
+   const template=await library()
+   const otherCopy=await status(await api.put(item(linked),{headers:version(linked),data:{...linked,
+     details:{...linked.details,...template.details},shared:{id:template.id,version:template.version}}}),200)
+   const maker={kind:'manufacturer',itemType:'',field:'',value:partName,replacement:partName+' Co',
+     versions:{[owner.id]:owner.version,[otherCopy.id]:otherCopy.version}}
+   await status(await updateValues(maker),200)
+   assert.equal((await library()).details.manufacturer,maker.replacement)
+   const latest=await read(owner)
+   const spare=await read(otherCopy)
+   assert.equal(latest.details.manufacturer,maker.replacement)
+   assert.equal(spare.details.manufacturer,maker.replacement)
+   await status(await api.post(item(spare)+'/state',{headers:version(spare),data:{action:'Trash'}}),200)
+   await status(await updateValues({...maker,value:maker.replacement,replacement:'',versions:{[latest.id]:latest.version}}),409)
+   assert.equal((await read(latest)).version,latest.version)
+   assert.equal((await library()).details.manufacturer,maker.replacement)
    await hardware('Hard drive',{Interface:'IDE',Capacity:'2 GB'})
    const soundA=await promote(await make('Sound card',false))
    const soundB=await promote(await make('Sound card',false))
