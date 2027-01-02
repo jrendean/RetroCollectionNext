@@ -116,6 +116,8 @@ async function check(){
    const at=await hardware('Motherboard',{'Form factor':'AT',Chipset:'HX'})
    const slots='PCI '+token
    await status(await api.post('/api/boards/lookup',{data:{slug:'../invalid'}}),400)
+   await status(await api.post('/api/boards/lookup',{data:{slug:'sample',html:'a'.repeat(512*1024+1)}}),413)
+   await status(await api.post('/api/boards/lookup',{data:{slug:'sample',html:'a'.repeat(2*1024*1024)}}),413)
    const boards=await Promise.all(['TX','HX'].map(Chipset=>hardware('Motherboard',{Chipset,'Expansion slots':slots})))
    const scope={kind:'spec',itemType:'Motherboard',field:'Expansion slots',value:slots,replacement:'PCI and ISA',
      versions:Object.fromEntries(boards.map(d=>[d.id,d.version]))}

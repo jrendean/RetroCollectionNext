@@ -54,13 +54,29 @@ module.exports=async function catalogFlow(page){
     await page.getByText(/Board link format/).waitFor()
     await references.fill('https://theretroweb.com/motherboards/s/sample-board')
     await page.route('**/api/boards/lookup',route=>route.fulfill({status:502,json:{
-      source:'https://theretroweb.com/motherboards/s/sample-board',stage:'Download',message:'The example page was unavailable.',upstream:503,hops:1}}))
+      source:'https://theretroweb.com/motherboards/s/sample-board',stage:'Download',message:'The example page was unavailable.',upstream:403,hops:1}}))
     await button.click()
     const reason=page.locator('.board-lookup [role="alert"]')
     await reason.waitFor()
-    assert.match(await reason.innerText(),/HTTP 503/)
+    assert.match(await reason.innerText(),/HTTP 403/)
     assert.match(await reason.innerText(),/sample-board/)
     await page.unroute('**/api/boards/lookup')
+    const address='https://theretroweb.com/motherboards/s/sample-board'
+    await references.fill(address+'?private=ignored#fragment')
+    let deviceRequest
+    await page.route('https://theretroweb.com/motherboards/s/**',route=>{
+      deviceRequest=route.request()
+      return route.fulfill({contentType:'text/html',headers:{'Access-Control-Allow-Origin':'*'},
+        body:'<div class="quick-spec-head">Form factor</div><div>AT (300mm)</div><script>document.title="unsafe"</script>'})
+    })
+    await click('Try from this browser')
+    await page.locator('.board-lookup label').filter({hasText:'Form factor · AT'}).waitFor({timeout:5000})
+    assert.equal(deviceRequest.url(),address)
+    const headers=await deviceRequest.allHeaders()
+    for(const key of ['cookie','authorization','referer','x-retro'])assert.equal(headers[key],undefined)
+    assert.notEqual(await page.title(),'unsafe')
+    await click('Dismiss')
+    await page.unroute('https://theretroweb.com/motherboards/s/**')
     await references.fill('')
   }else{
     await panel.locator('.processor-fields select').nth(1).selectOption('Socket 7')
