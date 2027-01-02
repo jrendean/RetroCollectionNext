@@ -24,7 +24,7 @@ export function canLeave(draft:DraftState){
  return !draft.saving&&(!draft.dirty||window.confirm('Discard unsaved changes? Your edits and any unsaved photos will be lost.'))
 }
 
-export type Screen='loading'|'home'|'inventory'|'add'|'archive'|'models'|'detail'|'edit'|'photos'|'build'|'choices'
+export type Screen='loading'|'home'|'inventory'|'add'|'archive'|'models'|'model-edit'|'detail'|'edit'|'photos'|'build'|'choices'
 export type BrowseFilters={noPhoto:boolean;specs:Record<string,string>;type:string;status:string;keyword:string;ownership:string}
 export const emptyFilters:BrowseFilters={noPhoto:false,specs:{},type:'',status:'',keyword:'',ownership:'All'}
 export type BrowseProps={filters:BrowseFilters;changeFilters:(changes:Partial<BrowseFilters>)=>void}

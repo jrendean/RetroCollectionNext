@@ -1,3 +1,4 @@
+import {copySpecs,modelSpecs,laptopPairs,installed} from './laptop'
 import {BoardEditor} from './Board'
 import {BoardLookup} from './BoardLookup'
 import {board,layouts,processorFields} from './boardValues'
@@ -34,7 +35,7 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
    const {manufacturer,model,partNumber,revision,description,sources,specs}=match.details
    addType(false)
    edit({...form,...placement(match.itemType),modelId:match.id,
-     details:{...d,manufacturer,model,partNumber,revision,description,sources,specs}})
+     details:{...d,manufacturer,model,partNumber,revision,description,sources,specs:copySpecs(match.itemType,specs,d.specs)}})
  }
  const [other,addType]=useState(false)
  const [scope,restrict]=useState(!!item.collection)
@@ -88,21 +89,7 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
  const condition=creating&&!conditions.includes(d.condition)?'':d.condition
  const electronics=isComponent(form.collection)
  // Keep entered custom data across type changes, but drop blank fields from the previous template.
- const template=Object.hasOwn(attributes,form.itemType)?attributes[form.itemType]:[]
- // Reuse field names for this type. Values, including serial numbers, belong to the individual unit.
- const known=[...template]
- const existing=new Set([...template,...Object.keys(d.specs)].map(k=>k.toLowerCase()))
- for(const other of items){
-   if(!form.itemType||other.itemType.toLowerCase()!==form.itemType.toLowerCase())continue
-   for(const field of Object.keys(other.details.specs)){
-     if(existing.size>=40||existing.has(field.toLowerCase()))continue
-     known.push(field)
-     existing.add(field.toLowerCase())
-   }
- }
  const isBoard=form.itemType===board
- const grouped=[...layouts,...processorFields,'Memory banks','CPU family']
- const specFields=[...new Set([...known,...Object.keys(d.specs)])]
  function placement(value:string){
    const collection=preferredGroup(value,form.collection)
    tell(collection!==form.collection ? value+' belongs in '+collection+'.':'')
@@ -124,26 +111,17 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
      fitsCollection(x.itemType,active))
  const reusable=models.filter((x,i)=>models.findIndex(y=>y.details.manufacturer===x.details.manufacturer&&y.details.model===x.details.model&&y.details.revision===x.details.revision)===i)
  function patch(change:Partial<Profile>){edit({...form,details:{...d,...change}})}
- function spec(label:string,value:string){
-   patch({specs:{...d.specs,[label]:value}})
- }
- function addSpec(){
-   const label=key.trim()
-   if(!label||['__proto__','prototype','constructor'].includes(label)||[...specFields,...(isBoard?grouped:[])].some(k=>k.toLowerCase()===label.toLowerCase())){
-     fail('Enter a new specification name.');return
-   }
-   spec(label,'');enter('');fail('')
- }
+ function spec(label:string,value:string){patch({specs:{...d.specs,[label]:value}})}
  function reuse(id:string){
    const existing=reusable.find(x=>x.id===id)
    if(!existing)return
    resetBoard(g=>g+1)
    const {manufacturer,model,partNumber,revision,description,sources,specs}=existing.details
    addType(false)
-   edit({...form,...placement(existing.itemType),details:{...d,manufacturer,model,partNumber,revision,description,sources,specs}})
+   edit({...form,...placement(existing.itemType),details:{...d,manufacturer,model,partNumber,revision,description,sources,specs:copySpecs(existing.itemType,specs,d.specs)}})
  }
  const sharedFields=(v:Profile)=>JSON.stringify([v.manufacturer,v.model,v.partNumber,v.revision,v.description,v.sources,
-   Object.entries(v.specs).filter(([,value])=>value.trim()).sort()])
+   Object.entries(modelSpecs(form.itemType,v.specs)).filter(([,value])=>value.trim()).sort()])
  const different=common&&sharedFields(d)!==sharedFields(common.details)
  const publishing=different&&item.id&&common.id===item.modelId
  const fields:Record<string,string>={title:d.title,manufacturer:d.manufacturer,model:d.model,partNumber:d.partNumber,
@@ -226,7 +204,7 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
         {library.filter(m=>m.itemType===form.itemType||m.id===form.modelId).map(m=>
           <option key={m.id} value={m.id}>{modelName(m)} · {m.copies} linked</option>)}
       </select></label>
-      <p>{common?'Linked. Manufacturer, model, part number, revision, description, specifications and references are shared. Choose Independent item to keep a private copy.':'Linking replaces model fields and specifications when you save. Photos, title, serial number, condition, location and notes remain yours.'}</p>
+      <p>{common?'Linked. Manufacturer, model, part number, revision, description, specifications and references are shared. Configured laptop values stay with this copy. Choose Independent item to keep a private copy.':'Linking replaces model fields and specifications when you save. Photos, title, serial number, condition, location and notes remain yours.'}</p>
     </div>}
     {!common&&reusable.length>0&&<details><summary>Reuse an existing model</summary>
       <p>Copy model specifications and references. This replaces the model fields in this form only.</p>
@@ -234,11 +212,7 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
         {reusable.map(x=><option value={x.id} key={x.id}>{[nameOf(x),x.details.serial,x.location].filter(Boolean).join(' · ')}</option>)}</select>
     </details>}
     <div className="fields">
-     {Object.entries(textFields).map(([k,label])=>k==='manufacturer'?
-       <Choice key={k} label={label} value={d.manufacturer} maxLength={90}
-         values={optionsFor('manufacturer')}
-         change={manufacturer=>patch({manufacturer})}/>:<label key={k}>{label}<input maxLength={({title:150,manufacturer:90,model:120,partNumber:120,revision:64,serial:128})[k as keyof typeof textFields]}
-        value={d[k as keyof typeof textFields]} onChange={e=>patch({[k]:e.target.value})}/></label>)}
+     <Identity d={d} patch={patch}/>
      {!electronics&&<label>Condition<select aria-label="Condition" required value={condition} onChange={e=>patch({condition:e.target.value})}>
        {!condition&&<option value="">Choose a condition…</option>}
        {conditions.concat(condition&&!conditions.includes(condition)?[condition]:[]).map(c=><option key={c}>{c}</option>)}
@@ -248,33 +222,8 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
     {!item.parentId&&<Choice label="Location" value={form.location} maxLength={100} empty="Optional"
       values={optionsFor('location')} change={location=>edit({...form,location})}/>}
     <small className="choice-note">Choose + Add to save a new option with the item. To rename or clear saved values, open Manage dropdowns from the navigation menu.</small>
-    <section className="block">
-      <h2>{form.itemType?form.itemType+' specifications':'Specifications'}</h2>
-      {isBoard&&<>
-       <BoardLookup key={'reference-'+generation} sources={d.sources} specs={d.specs} apply={updates=>{
-         resetBoard(g=>g+1)
-         const specs={...d.specs,...updates}
-         if(updates['RAM sockets'])delete specs['Memory banks']
-         if(updates['Processor family'])delete specs['CPU family']
-         patch({specs})
-       }}/>
-       <BoardEditor key={generation} specs={d.specs} edit={specs=>patch({specs})}/>
-      </>}
-      <div className="fields">{specFields.filter(k=>!isBoard||!grouped.includes(k)).map(k=>{
-        const options=optionsFor('spec',form.itemType,k)
-        if(options.length&&known.includes(k))return <Choice key={k} label={k} values={options}
-          value={d.specs[k]??''} maxLength={300} change={v=>spec(k,v)}/>
-        return <label key={k}>{k}
-        <div className="inline"><input value={d.specs[k]??''} maxLength={300} onChange={e=>spec(k,e.target.value)}/>
-         {!known.includes(k)&&<button type="button" aria-label={'Remove '+k} onClick={()=>{
-           const specs={...d.specs};delete specs[k];patch({specs})}}><Trash2/></button>}</div>
-      </label>})}</div>
-      <div className="inline spacing"><input aria-label="Custom specification" placeholder="Custom field, e.g. RAMDAC" maxLength={60}
-        value={key} onChange={e=>enter(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addSpec()}}}/>
-        <button type="button" disabled={!key.trim()||specFields.length>=40} onClick={addSpec}><Plus/>Add field</button></div>
-    </section>
-    <label>Description<textarea rows={3} maxLength={3000} value={d.description} placeholder="Model features, distinguishing details" onChange={e=>patch({description:e.target.value})}/></label>
-    <label>References · one HTTPS link per line<textarea rows={2} maxLength={4000} value={d.sources} onChange={e=>patch({sources:e.target.value})}/></label>
+    <Specifications type={form.itemType} d={d} patch={patch} items={items} generation={generation}
+       resetBoard={resetBoard} keyText={key} enter={enter} fail={fail}/>
     <label className="confirm-model"><input type="checkbox" checked={d.reviewReason!==undefined}
       onChange={e=>patch({reviewReason:e.target.checked?'':undefined})}/>Needs review</label>
     {d.reviewReason!==undefined&&<label>What needs review?<input value={d.reviewReason} maxLength={300}
@@ -288,4 +237,94 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
        onChange={e=>permit(e.target.checked)}/>Update shared specifications on all {common.copies} linked items, including archived copies</label>}
      <button className="primary" disabled={busy||(!!different&&(!publishing||!approved))}><Check/>{busy?'Saving…':creating?'Add to inventory':'Save details'}</button></div>
  </form>
+}
+
+type Write=(change:Partial<Profile>)=>void
+
+export function Identity({d,patch,library=false}:{d:Profile;patch:Write;library?:boolean}){
+ const optionsFor=useOptions()
+ return <>
+     {Object.entries(textFields).filter(([k])=>!library||!['serial','title'].includes(k)).map(([k,label])=>k==='manufacturer'?
+       <Choice key={k} label={label} value={d.manufacturer} maxLength={90}
+         values={optionsFor('manufacturer')}
+         change={manufacturer=>patch({manufacturer})}/>:<label key={k}>{label}<input required={library&&k==='model'} maxLength={({title:150,manufacturer:90,model:120,partNumber:120,revision:64,serial:128})[k as keyof typeof textFields]}
+        value={d[k as keyof typeof textFields]} onChange={e=>patch({[k]:e.target.value})}/></label>)}
+ </>
+}
+
+type SpecProps={type:string;d:Profile;patch:Write;items:Item[];generation:number;resetBoard:(fn:(n:number)=>number)=>void
+ keyText:string;enter:(name:string)=>void;fail:(s:string)=>void;library?:boolean}
+
+export function Specifications({type,d,patch,items,generation,resetBoard,keyText:key,enter,fail,library=false}:SpecProps){
+ const optionsFor=useOptions()
+ const template=Object.hasOwn(attributes,type)?attributes[type]:[]
+ // Reuse field names for this type. Values, including serial numbers, belong to the individual unit.
+ const known=template.filter(key=>!library||!installed(type,key))
+ const existing=new Set([...template,...Object.keys(d.specs)].map(k=>k.toLowerCase()))
+ for(const other of items){
+   if(!type||other.itemType.toLowerCase()!==type.toLowerCase())continue
+   for(const field of Object.keys(other.details.specs)){
+     if(library&&installed(type,field))continue
+     if(existing.size>=40||existing.has(field.toLowerCase()))continue
+     known.push(field)
+     existing.add(field.toLowerCase())
+   }
+ }
+ const isBoard=type===board
+ const grouped=[...layouts,...processorFields,'Memory banks','CPU family']
+ const specFields=[...new Set([...known,...Object.keys(d.specs)])]
+
+ function spec(label:string,value:string){
+   patch({specs:{...d.specs,[label]:value}})
+ }
+ function addSpec(){
+   const label=key.trim()
+   if(!label||(library&&installed(type,label))||['__proto__','prototype','constructor'].includes(label)||[...specFields,...(isBoard?grouped:[])].some(k=>k.toLowerCase()===label.toLowerCase())){
+     fail('Enter a new specification name.');return
+   }
+   spec(label,'');enter('');fail('')
+ }
+
+ const laptop=type==='Laptop'?laptopPairs(specFields,d.specs):undefined
+ function field(k:string,label=k,caption=label){
+        const options=optionsFor('spec',type,k)
+        if(options.length&&(known.includes(k)||type==='Laptop'))return <Choice key={k} label={label} caption={caption} values={options}
+          value={d.specs[k]??''} maxLength={300} change={v=>spec(k,v)}/>
+        return <label key={k}>{caption}
+        <div className="inline"><input aria-label={label} value={d.specs[k]??''} maxLength={300} onChange={e=>spec(k,e.target.value)}/>
+         {caption===label&&!known.includes(k)&&<button type="button" aria-label={'Remove '+k} onClick={()=>{
+           const specs={...d.specs};delete specs[k];patch({specs})}}><Trash2/></button>}</div>
+
+      </label>
+ }
+ return <>
+    <section className="block">
+      <h2>{type?type+' specifications':'Specifications'}</h2>
+      {isBoard&&<>
+       <BoardLookup key={'reference-'+generation} sources={d.sources} specs={d.specs} apply={updates=>{
+         resetBoard(g=>g+1)
+         const specs={...d.specs,...updates}
+         if(updates['RAM sockets'])delete specs['Memory banks']
+         if(updates['Processor family'])delete specs['CPU family']
+         patch({specs})
+       }}/>
+       <BoardEditor key={generation} specs={d.specs} edit={specs=>patch({specs})}/>
+      </>}
+      {laptop&&<div className="laptop-pairs">
+        <p>{library?'Stock specifications apply to every linked laptop.':'Stock is the factory specification. Configured is what this laptop has installed.'}</p>
+        {laptop.rows.map(({name,stock,configured})=><fieldset key={stock} className="laptop-pair">
+          <legend>{name}</legend>
+          {field(stock,'Stock '+name,'Stock')}
+          {!library&&field(configured,'Configured '+name,'Configured')}
+        </fieldset>)}
+      </div>}
+      <div className="fields">{(laptop?.extra??specFields).filter(k=>!isBoard||!grouped.includes(k)).map(k=>field(k,laptop&&Object.hasOwn(d.specs,k)&&!known.includes(k)?'Saved '+k:k))}</div>
+      <div className="inline spacing"><input aria-label="Custom specification" placeholder="Custom field, e.g. RAMDAC" maxLength={60}
+        value={key} onChange={e=>enter(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addSpec()}}}/>
+        <button type="button" disabled={!key.trim()||Object.keys(d.specs).length>=40} onClick={addSpec}><Plus/>Add field</button></div>
+    </section>
+    <label>Description<textarea rows={3} maxLength={3000} value={d.description} placeholder="Model features, distinguishing details" onChange={e=>patch({description:e.target.value})}/></label>
+    <label>References · one HTTPS link per line<textarea rows={2} maxLength={4000} value={d.sources} onChange={e=>patch({sources:e.target.value})}/></label>
+
+ </>
 }

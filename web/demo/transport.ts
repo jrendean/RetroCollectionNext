@@ -1,3 +1,4 @@
+import {copySpecs,modelSpecs,installed} from '../src/laptop'
 import {matchesOption,replaceOption,specValues,typeList,board as motherboard} from '../src/boardValues'
 import initialLists from '../../server/Database/dropdowns.seed.json'
 import type {DropdownValue} from '../src/Choice'
@@ -100,28 +101,30 @@ function create(db:Catalog,collection:string,itemType:string,location:string){
   return d
 }
 
-function shared(d:Profile){
+function shared(d:Profile,type:string,current:Profile['specs']={}){
   const {manufacturer,model,partNumber,revision,description,specs,sources}=d
-  return {manufacturer,model,partNumber,revision,description,specs,sources}
+  return {manufacturer,model,partNumber,revision,description,specs:copySpecs(type,specs,current),sources}
 }
 
 function models(db:Catalog){
-  return db.models.map(m=>({...m,copies:db.items.filter(d=>d.modelId===m.id).length}))
+  return db.models.map(m=>({...m,details:{...m.details,specs:modelSpecs(m.itemType,m.details.specs)},copies:db.items.filter(d=>d.modelId===m.id).length}))
 }
 
 function link(db:Catalog,d:Item,id:string|null,update=false){
+  const before=db.models.find(m=>m.id===d.modelId)
+  if(before&&before.id!==id)before.version=version()
   d.modelId=id
   if(!id)return
   const model=db.models.find(m=>m.id===id&&m.itemType===d.itemType)
   ensure(model,'Choose a compatible shared model.')
+  if(before!==model||update)model.version=version()
   if(update){
-    model.version=version()
-    Object.assign(model.details,shared(d.details))
+    Object.assign(model.details,shared(d.details,d.itemType))
     for(const other of db.items.filter(i=>i!==d&&i.modelId===id)){
-      Object.assign(other.details,shared(d.details))
+      Object.assign(other.details,shared(d.details,d.itemType,other.details.specs))
       touch(db,other,'Updated shared specifications.')
     }
-  }else Object.assign(d.details,shared(model.details))
+  }else Object.assign(d.details,shared(model.details,d.itemType,d.details.specs))
 }
 
 async function photos(d:Item,data:FormData){
@@ -164,6 +167,7 @@ function transition(db:Catalog,d:Item,body:{action:string;date:string;note:strin
 // This adapter implements the browser's request contract without a network fallback.
 // A fresh snapshot per operation also keeps failed saves from leaking into the next read.
 type Payload={
+  version:string;expectedCopies:number
   optionVersion?:string;
   title:string;location:string;collection:string;itemType:string;notes:string;details:Profile
   components:Record<string,string>;parent:string|null;slot:string;text:string
@@ -213,6 +217,27 @@ async function handle(db:Catalog,path:string,op:RequestInit){
   if(path==='access')return {local:true,canExport:false}
   if(path==='boards/lookup')return {source:'Sample board',fields:{'RAM sockets':'4 × 72-pin SIMM','Expansion slots':'3 × 16-bit ISA','CPU socket':'PGA168'}}
   if(path==='models')return models(db)
+  if(route==='models'&&id){
+    const model=db.models.find(m=>m.id===id)
+    const copies=db.items.filter(row=>row.modelId===id)
+    ensure(model&&model.version===body.version&&body.expectedCopies===copies.length,'Refresh the shared model before saving.')
+    if(method==='DELETE'){
+      for(const row of copies){
+        row.modelId=null
+        touch(db,row,'Shared model deleted. Kept this copy and its specifications.')
+      }
+      db.models=db.models.filter(m=>m!==model)
+    }else{
+      ensure(method==='PUT'&&body.details.model.trim(),'Enter the model name.')
+      model.version=version()
+      Object.assign(model.details,shared(body.details,model.itemType))
+      for(const row of copies){
+        Object.assign(row.details,shared(model.details,row.itemType,row.details.specs))
+        touch(db,row,'Updated shared model from the model library.')
+      }
+    }
+    return {copies:copies.length}
+  }
   if(path==='choices'&&method==='GET')return db.dropdowns.sort((a,b)=>a.value.localeCompare(b.value))
   if(path==='choices'&&method==='POST'){
     const entries=db.dropdowns.filter(x=>x.kind===body.kind&&x.field===body.field&&x.itemType===body.itemType)
@@ -246,12 +271,12 @@ async function handle(db:Catalog,path:string,op:RequestInit){
           replaceOption(d.details.specs,body.field,body.value,body.replacement)
         else if(body.replacement)d.details.specs[body.field]=body.replacement
         else delete d.details.specs[body.field]
-        if(d.modelId){
+        if(d.modelId&&!installed(d.itemType,body.field)){
           ensure(!db.items.some(other=>other.modelId===d.modelId&&!active(other)),'Restore archived copies first.')
           const model=db.models.find(m=>m.id===d.modelId)
           ensure(model,'Refresh the shared model.')
           model.version=version()
-          Object.assign(model.details,shared(d.details))
+          Object.assign(model.details,shared(d.details,d.itemType))
         }
       }
       touch(db,d,'Updated '+(body.field||body.kind)+' from '+body.value+' to '+(body.replacement||'blank')+'.')
@@ -308,7 +333,7 @@ async function handle(db:Catalog,path:string,op:RequestInit){
     case 'state':transition(db,d,body);break
     case 'model':{
       const profile=newItem(d.collection).details
-      Object.assign(profile,shared(d.details))
+      Object.assign(profile,shared(d.details,d.itemType))
       const model={id:version(),version:version(),details:profile,itemType:d.itemType,copies:1}
       db.models.push(model)
       link(db,d,model.id)
