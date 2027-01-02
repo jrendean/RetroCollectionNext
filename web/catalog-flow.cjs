@@ -46,6 +46,9 @@ module.exports=async function catalogFlow(page){
       await references.fill('https://theretroweb.com/motherboards/s/'+slug)
       assert(await button.isEnabled())
     }
+    await references.fill('https://theretroweb.com.example.invalid/motherboards/s/not-a-board')
+    assert(await button.isDisabled())
+    assert.equal(await page.getByText(/Board link format/).count(),0)
     await references.fill('https://theretroweb.com/motherboards/s/board/unsafe')
     assert(await button.isDisabled())
     await page.getByText(/Board link format/).waitFor()

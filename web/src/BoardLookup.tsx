@@ -18,7 +18,7 @@ export function BoardLookup({sources,specs,apply}:{sources:string;specs:Specs;ap
  const url=links.includes(source)?source:links[0]
  const changes=Object.entries(result?.fields??{}).flatMap(([field,value])=>difference(specs,field,value)??[])
  const picked=changes.filter(x=>selected.includes(x.field))
- const unsupported=!preview&&!url&&sources.split('\n').some(v=>/theretroweb\.com\/motherboards/i.test(v))
+ const unsupported=!preview&&!url&&sources.split('\n').some(v=>/^\s*https?:\/\/(?:www\.)?theretroweb\.com\/motherboards(?:[/?#]|$)/i.test(v))
  async function lookup(){
    report('')
    show(undefined)
