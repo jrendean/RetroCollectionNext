@@ -153,6 +153,9 @@ export function Workshop({item,items,open,changed,readOnly=false}:Link&{item:Ite
  const optionsFor=useOptions()
  const [install,adding]=useState(false)
  const [target,choose]=useState('')
+ const [group,setGroup]=useState(item.collection)
+ const [kind,setKind]=useState('')
+ const [query,setQuery]=useState('')
  const [location,setLocation]=useState('')
  const [slot,setSlot]=useState('')
  const [metadata,setMetadata]=useState<Metadata>()
@@ -178,14 +181,15 @@ export function Workshop({item,items,open,changed,readOnly=false}:Link&{item:Ite
  const installed=items.filter(inside)
  const buildOrder=(d:Item):Item[]=>items.filter(x=>x.parentId===d.id).flatMap(y=>[y,...buildOrder(y)])
  function start(row:Item|undefined,attach:boolean){
+   setGroup(item.collection);setKind('');setQuery('')
    focus(row);adding(attach);choose('');setSlot('');setLocation('');fail('')
  }
  async function move(){
    if(!part)return
    wait(true);fail('')
    try{
-    const subject=install&&part.id!==item.id?free.find(d=>d.id===target):part
-    if(!subject)throw Error('Select an available part.')
+    const subject=install&&!self?selected:part
+    if(!subject||(install&&!selected))throw Error('Choose an available item.')
     const parent=install?(part.id===item.id?target:item.id):null
     const saved=await change<Item>(subject,'/move',{parent,location,slot})
     start(undefined,false)
@@ -210,11 +214,25 @@ export function Workshop({item,items,open,changed,readOnly=false}:Link&{item:Ite
  }
  const self=part?.id===item.id
  const choices=self?targets:free
+ const scoped=group?choices.filter(x=>x.collection===group):choices
+ const matches=install?filterCatalog(scoped,query,'',kind,''):[]
+ const selected=matches.find(x=>x.id===target)
  const moving=part&&<section className="actionPanel">
   <h3>{install?(self?'Install this item in another assembly':'Install part'):'Remove '+nameOf(part)+'?'}</h3>
   {install?<>
+    <div className="fields">
+     <label>Collection<select value={group} onChange={e=>{setGroup(e.target.value);setKind('');choose('')}}>
+       <option value="">All collections</option>{options([item.collection,...choices.map(x=>x.collection)])}
+     </select></label>
+     <label>Item type<select value={kind} onChange={e=>{setKind(e.target.value);choose('')}}>
+       <option value="">All types</option>{options(scoped.map(x=>x.itemType))}
+     </select></label>
+    </div>
+    <label>{self?'Search destinations':'Search parts'}<input type="search" placeholder="Model, serial, ID or specification…"
+      value={query} onChange={e=>{setQuery(e.target.value);choose('')}}/></label>
     <label>{self?'Destination system or board':'Available part'}<select value={target} onChange={e=>choose(e.target.value)}>
-       <option value="">Choose an item</option>{choices.map(x=><option key={x.id} value={x.id}>{[nameOf(x),x.details.serial,whereabouts(x,items)].filter(Boolean).join(' · ')}</option>)}</select></label>
+       <option value="">Choose an item</option>{matches.map(x=><option key={x.id} value={x.id}>{[nameOf(x),x.id,x.details.serial,whereabouts(x,items)].filter(Boolean).join(' · ')}</option>)}</select></label>
+    {choices.length>0&&<small role="status">{matches.length?matches.length+' of '+choices.length+' available':'No matches. Try another collection, type or search.'}</small>}
     <label>Slot or bay<input maxLength={64} value={slot} placeholder="Optional, e.g. DIMM 1" onChange={e=>setSlot(e.target.value)}/></label>
     {!choices.length&&<p>No available items. Inventory lots must be tracked individually for installation.</p>}
    </>:<>
@@ -223,7 +241,7 @@ export function Workshop({item,items,open,changed,readOnly=false}:Link&{item:Ite
     <datalist id="shelves">{options(optionsFor('location'))}</datalist>
    </>}
    <div className="actions"><button disabled={busy} onClick={()=>start(undefined,false)}>Cancel</button>
-   <button disabled={busy||(install&&!target)} className="primary" onClick={move}>{install?'Confirm installation':'Confirm removal'}</button></div>
+   <button disabled={busy||(install&&!selected)} className="primary" onClick={move}>{install?'Confirm installation':'Confirm removal'}</button></div>
  </section>
  return <section className="box assembly">
   {!readOnly&&<div className="tabs"><button aria-pressed={!history} onClick={()=>show(false)}>Installed parts ({installed.length})</button>
