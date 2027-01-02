@@ -23,9 +23,10 @@ public sealed class DropdownValue
         END
         """;
 
-    internal static int Limit(string kind)=>kind switch {"manufacturer"=>90,"location"=>100,"spec"=>300,_=>0};
+    internal static int Limit(string kind)=>kind switch {"condition"=>60,"manufacturer"=>90,"location"=>100,"spec"=>300,_=>0};
     internal bool Valid()=>Id!=Guid.Empty && Value is {Length:>0} && Value.Length<=Limit(Kind) &&
         Value==Value.Trim() && !Value.Any(char.IsControl) && Field!=null &&
+        (Kind!="condition"||ItemConditions.ValidLabel(Value)) &&
         (Kind=="spec"?ItemType is {Length:>0 and <=80} && ItemType==ItemType.Trim() && Details.ValidSpecKey(Field)
                      :ItemType==""&&Field=="");
 
@@ -36,7 +37,8 @@ public sealed class DropdownValue
         yield return new(){Kind="location",ItemType="",Field="",Value=draft.Location.Trim()};
         yield return new(){Kind="manufacturer",ItemType="",Field="",Value=details.Manufacturer.Trim()};
         foreach(var (name,value) in details.Specs)
-            yield return new(){Kind="spec",ItemType=draft.ItemType,Field=name,Value=value.Trim()};
+            foreach(var (field,option) in BoardSpecs.Options(draft.ItemType,name,value))
+                yield return new(){Kind="spec",ItemType=draft.ItemType,Field=field,Value=option};
     }
 
     // Only added or changed fields contribute new choices. Saving an unrelated note

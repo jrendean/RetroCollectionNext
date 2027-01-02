@@ -13,12 +13,13 @@ export type Item={
   itemType:string; location:string; notes:string; details:Profile; version:string; parentId:string|null;slot:string|null
 }
 import policy from './collection-rules.json'
-export const conditions=policy.conditions
+export const initialCondition='Untested'
+const filters=new Set(['Needs review','Listed for sale','Out of stock','Loose','Installed','Assemblies'])
 export const isComponent=(name:string)=>name.trim().toLowerCase()===policy.components.toLowerCase()
 export const attributes:Record<string,string[]>={
   Laptop:['Processor','CPU speed','RAM','Storage','Display','Resolution','Graphics','Optical drive','Battery','AC adapter','Operating system'],
   Computer:['Platform','Chassis','Power supply','Firmware','Operating system'],
-  Motherboard:['Form factor','Chipset','CPU socket','Memory banks','Expansion slots','Power connectors','Battery','BIOS'],
+  Motherboard:['Form factor','Chipset','Processor family','CPU socket','CPU','RAM sockets','RAM','Expansion slots','Power connectors','Battery','BIOS'],
   CPU:['Architecture','Socket','Clock (MHz)','Front-side bus (MHz)','L2 cache (KB)','Voltage (V)','Stepping','sSpec'],
   Memory:['Module type','Capacity (MB)','Pins','Technology','Speed','Parity','ECC'],
   'Video card':['Bus','Chipset','Installed memory (MB)','Memory type','Data width (bits)','Outputs','BIOS'],
@@ -92,7 +93,7 @@ export function filterCatalog(items:Item[],term:string,group:string,type:string,
        state==='Out of stock'&&d.details.quantity!==0)return false
     if(state==='Loose'&&d.parentId||state==='Installed'&&!d.parentId||
        state==='Assemblies'&&!items.some(i=>i.parentId===d.id))return false
-    if(conditions.includes(state)&&(isComponent(d.collection)||d.details.condition!==state))return false
+    if(state&&!filters.has(state)&&(isComponent(d.collection)||d.details.condition!==state))return false
     if(!term.trim())return true
     const text=[d.id,d.collection,d.itemType,d.details.reviewReason&&'Needs review:',d.details.listedOn&&'Listed for sale',d.notes,whereabouts(d,items),...ancestors(d,items).map(p=>p.id),
         ...Object.values(d.details).filter(x=>typeof x==='string'),...Object.entries(d.details.specs).flat()].join(' ').toLowerCase()

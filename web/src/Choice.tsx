@@ -27,7 +27,7 @@ export function Choice({label,value,values,change,maxLength,empty='Choose…',re
     <button className="text" type="button" onClick={()=>type(false)}>Show list</button>
    </div>
  }
- return <label>{label}<select required={required} value={value} onChange={e=>{
+ return <label>{label}<select aria-label={label} required={required} value={value} onChange={e=>{
    const next=e.target.value
    type(next===marker)
    change(next===marker?'':next)
@@ -38,7 +38,7 @@ export function Choice({label,value,values,change,maxLength,empty='Choose…',re
  </select></label>
 }
 
-export type DropdownValue={kind:'spec'|'location'|'manufacturer';itemType:string;field:string;value:string;version:string}
+export type DropdownValue={kind:'spec'|'location'|'manufacturer'|'condition';itemType:string;field:string;value:string;version:string}
 export const Dropdowns=createContext<DropdownValue[]>([])
 
 export function useOptions(){

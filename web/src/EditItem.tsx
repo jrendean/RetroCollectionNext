@@ -1,7 +1,10 @@
+import {BoardEditor} from './Board'
+import {BoardLookup} from './BoardLookup'
+import {board,layouts,processorFields} from './boardValues'
 import {useDraft} from './navigation'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {Check,BookOpen,Plus,Trash2,Search} from 'lucide-react'
-import {attributes,conditions,change,isComponent,nameOf,modelName,type SharedModel,type Item,type Profile} from './catalog'
+import {attributes,initialCondition,change,isComponent,nameOf,modelName,type SharedModel,type Item,type Profile} from './catalog'
 import {PhotoPicker} from './Photos'
 import {request,validate,type Shot} from './media'
 import {Review} from './Research'
@@ -16,6 +19,7 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
    const collection=preferredGroup(item.itemType,item.collection)
    return collection===item.collection?item:{...item,collection}
  })
+ const [generation,resetBoard]=useState(0)
  const [key,enter]=useState('')
  const [busy,wait]=useState(false)
  const [error,fail]=useState('')
@@ -25,6 +29,7 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
  function link(id:string){
    const match=library.find(m=>m.id===id)
    permit(false)
+   resetBoard(g=>g+1)
    if(!match){edit({...form,modelId:null});return}
    const {manufacturer,model,partNumber,revision,description,sources,specs}=match.details
    addType(false)
@@ -79,6 +84,8 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
  const itemTypes=[...presets,...choices(matching.map(x=>x.itemType)).filter(x=>
    x!=='Other'&&!builtins.has(x.toLowerCase()))]
  const optionsFor=useOptions()
+ const conditions=optionsFor('condition')
+ const condition=creating&&!conditions.includes(d.condition)?'':d.condition
  const electronics=isComponent(form.collection)
  // Keep entered custom data across type changes, but drop blank fields from the previous template.
  const template=Object.hasOwn(attributes,form.itemType)?attributes[form.itemType]:[]
@@ -93,6 +100,8 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
      existing.add(field.toLowerCase())
    }
  }
+ const isBoard=form.itemType===board
+ const grouped=[...layouts,...processorFields,'Memory banks','CPU family']
  const specFields=[...new Set([...known,...Object.keys(d.specs)])]
  function placement(value:string){
    const collection=preferredGroup(value,form.collection)
@@ -120,7 +129,7 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
  }
  function addSpec(){
    const label=key.trim()
-   if(!label||['__proto__','prototype','constructor'].includes(label)||specFields.some(k=>k.toLowerCase()===label.toLowerCase())){
+   if(!label||['__proto__','prototype','constructor'].includes(label)||[...specFields,...(isBoard?grouped:[])].some(k=>k.toLowerCase()===label.toLowerCase())){
      fail('Enter a new specification name.');return
    }
    spec(label,'');enter('');fail('')
@@ -128,6 +137,7 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
  function reuse(id:string){
    const existing=reusable.find(x=>x.id===id)
    if(!existing)return
+   resetBoard(g=>g+1)
    const {manufacturer,model,partNumber,revision,description,sources,specs}=existing.details
    addType(false)
    edit({...form,...placement(existing.itemType),details:{...d,manufacturer,model,partNumber,revision,description,sources,specs}})
@@ -142,7 +152,7 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
    if(ticket)assisted.current.set(k==='sources'?v:k,{ticket,value:v})
    if(k==='sources')patch({sources:choices([...d.sources.split('\n'),v]).join('\n')})
    else if(k==='itemType')chooseType(v)
-   else if(k.startsWith('spec:'))spec(k.slice(5),v)
+   else if(k.startsWith('spec:')){resetBoard(g=>g+1);spec(k.slice(5),v)}
    else if(Object.hasOwn(textFields,k)&&k!=='serial')patch({[k]:v})
  }
  async function submit(e:FormEvent){
@@ -150,10 +160,13 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
    if(submitting.current)return
    const {collection,itemType,location,notes}=form
    const specs=Object.fromEntries(Object.entries(d.specs).filter(([,v])=>v.trim()))
+   if(isBoard&&layouts.some(key=>(specs[key]?.length??0)>300)){
+     fail('Shorten the motherboard rows to 300 characters per section.');return
+   }
    if(!collection.trim()||form.itemType==='Other'||!fitsCollection(itemType,collection)){
      fail('Choose a collection that matches this item type.');return
    }
-   const details={...d,specs,reviewReason:d.reviewReason===undefined?undefined:d.reviewReason.trim()||'Needs review',condition:electronics?conditions[0]:d.condition}
+   const details={...d,specs,reviewReason:d.reviewReason===undefined?undefined:d.reviewReason.trim()||'Needs review',condition:electronics?initialCondition:condition}
    if(different&&!approved){fail('Review the shared specifications and confirm the update.');return}
    const shared={id:common?.id??null,version:common?.version,expectedCopies:common?.copies,updateCopies:!!publishing&&approved}
    const acceptedRuns=[...new Set([...assisted.current].filter(([key,{value}])=>
@@ -226,7 +239,10 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
          values={optionsFor('manufacturer')}
          change={manufacturer=>patch({manufacturer})}/>:<label key={k}>{label}<input maxLength={({title:150,manufacturer:90,model:120,partNumber:120,revision:64,serial:128})[k as keyof typeof textFields]}
         value={d[k as keyof typeof textFields]} onChange={e=>patch({[k]:e.target.value})}/></label>)}
-     {!electronics&&<label>Condition<select value={d.condition} onChange={e=>patch({condition:e.target.value})}>{conditions.map(c=><option key={c}>{c}</option>)}</select></label>}
+     {!electronics&&<label>Condition<select aria-label="Condition" required value={condition} onChange={e=>patch({condition:e.target.value})}>
+       {!condition&&<option value="">Choose a condition…</option>}
+       {conditions.concat(condition&&!conditions.includes(condition)?[condition]:[]).map(c=><option key={c}>{c}</option>)}
+     </select><small className="condition-tip">Current state. Log tests and repairs in History.</small></label>}
      <label>Quantity<input type="number" min={electronics?0:1} max={1000000} required value={Number.isNaN(d.quantity)?'':d.quantity} onChange={e=>patch({quantity:e.target.valueAsNumber})}/></label>
     </div>
     {!item.parentId&&<Choice label="Location" value={form.location} maxLength={100} empty="Optional"
@@ -234,7 +250,17 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
     <small className="choice-note">Choose + Add to save a new option with the item. To rename or clear saved values, open Manage dropdowns from the navigation menu.</small>
     <section className="block">
       <h2>{form.itemType?form.itemType+' specifications':'Specifications'}</h2>
-      <div className="fields">{specFields.map(k=>{
+      {isBoard&&<>
+       <BoardLookup key={'reference-'+generation} sources={d.sources} specs={d.specs} apply={updates=>{
+         resetBoard(g=>g+1)
+         const specs={...d.specs,...updates}
+         if(updates['RAM sockets'])delete specs['Memory banks']
+         if(updates['Processor family'])delete specs['CPU family']
+         patch({specs})
+       }}/>
+       <BoardEditor key={generation} specs={d.specs} edit={specs=>patch({specs})}/>
+      </>}
+      <div className="fields">{specFields.filter(k=>!isBoard||!grouped.includes(k)).map(k=>{
         const options=optionsFor('spec',form.itemType,k)
         if(options.length&&known.includes(k))return <Choice key={k} label={k} values={options}
           value={d.specs[k]??''} maxLength={300} change={v=>spec(k,v)}/>

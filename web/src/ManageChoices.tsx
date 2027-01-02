@@ -1,27 +1,33 @@
+import {matchesOption} from './boardValues'
 import {useContext,useState} from 'react'
-import {attributes,type Item,nameOf} from './catalog'
+import {attributes,isComponent,type Item,nameOf} from './catalog'
 import {Dropdowns,type DropdownValue} from './Choice'
 import {request} from './media'
 import {useDraft} from './navigation'
 
-type Field={kind:'spec'|'manufacturer'|'location';field:string;itemType:string;label:string;limit:number}
+type Field={kind:DropdownValue['kind'];field:string;itemType:string;label:string;limit:number}
 const fieldKey=(f:Pick<Field,'kind'|'itemType'|'field'>)=>JSON.stringify([f.kind,f.itemType,f.field])
 type Props={items:Item[];busy:boolean;lock:(value:boolean)=>void;refresh:()=>Promise<void>;back:()=>void}
 
 function fieldsFor(items:Item[],options:DropdownValue[]):Field[]{
  const fields=new Map<string,Field>()
  function register(itemType:string,field:string){
-   if(!itemType)return
+   if(!itemType||itemType==='Motherboard'&&['Memory banks','RAM'].includes(field))return
    const label=itemType+' · '+field
-   fields.set(JSON.stringify([itemType,field]),{kind:'spec',field,itemType,label,limit:300})
+   fields.set(JSON.stringify([itemType,field]),{kind:'spec',field,itemType,label,limit:itemType==='Motherboard'&&['RAM sockets','Expansion slots'].includes(field)?100:300})
  }
  for(const [type,keys] of Object.entries(attributes))for(const field of keys)register(type,field)
  for(const item of items)for(const field of Object.keys(item.details.specs))register(item.itemType,field)
  for(const option of options)if(option.kind==='spec')register(option.itemType,option.field)
  return [
+   {kind:'condition',itemType:'',field:'',label:'Condition',limit:60},
    {kind:'manufacturer',itemType:'',field:'',label:'Manufacturer',limit:90},
    {kind:'location',itemType:'',field:'',label:'Location',limit:100},
-   ...[...fields.values()].sort((a,b)=>a.label.localeCompare(b.label))
+   ...[...fields.values()].sort((a,b)=>{
+     const boardOrder=(f:Field)=>f.itemType==='Motherboard'?
+       ['Processor family','CPU socket','CPU','RAM sockets','Expansion slots'].indexOf(f.field):-1
+     return (a.itemType===b.itemType?(boardOrder(a)+1||100)-(boardOrder(b)+1||100):0)||a.label.localeCompare(b.label)
+   })
  ]
 }
 
@@ -36,6 +42,9 @@ export function ManageChoices({items,busy,lock,refresh,back}:Props){
  const [error,fail]=useState('')
  const selected=fields.find(f=>fieldKey(f)===key)
  function read(row:Item){
+   if(selected?.kind==='spec'&&row.itemType===selected.itemType&&matchesOption(row.itemType,row.details.specs,selected.field,value))
+     return [row.details.specs[selected.field],...(selected.field==='RAM sockets'?[row.details.specs.RAM]:[])].filter(Boolean).join(' / ')
+   if(selected?.kind==='condition')return isComponent(row.collection)?'':row.details.condition
    if(selected?.kind==='manufacturer')return row.details.manufacturer
    if(selected?.kind==='location')return row.location
    return selected&&row.itemType===selected.itemType&&Object.hasOwn(row.details.specs,selected.field)
@@ -44,7 +53,9 @@ export function ManageChoices({items,busy,lock,refresh,back}:Props){
  const list=options.filter(v=>fieldKey(v)===key)
  const values=list.map(v=>v.value)
  const original=list.find(v=>v.value===value)
- const rows=value?items.filter(row=>read(row).trim().toLowerCase()===value.toLowerCase()):[]
+ const rows=value?items.filter(row=>
+   (selected?.kind==='spec'&&row.itemType===selected.itemType&&matchesOption(row.itemType,row.details.specs,selected.field,value))||
+   read(row).trim().toLowerCase()===value.toLowerCase()):[]
  const next=replacement.trim()
  const deleting=!next
  useDraft(replacement!==value,busy)
@@ -68,6 +79,12 @@ export function ManageChoices({items,busy,lock,refresh,back}:Props){
    <button className="text" disabled={busy} onClick={back}>Back</button>
    <h1>Manage dropdowns</h1>
    <p>Choose a field to add a value. Select an existing option to rename or delete it.</p>
+   {selected?.kind==='condition'&&<aside className="condition-guide">
+     <h2>Current condition</h2>
+     <p>Use the result you know now. Record tests, repairs and dates in the item’s History.</p>
+     <p>Use a result such as Working or Faulty for the current condition. Tested and Repaired describe earlier work. Needs repair marks an item for work.</p>
+     <p>Rename a label to an existing condition to merge it. This updates the active items shown below and keeps their history.</p>
+   </aside>}
    {message&&<p role="status">{message}</p>}
    {error&&<p role="alert">{error}</p>}
    <fieldset disabled={busy||confirming} className="fields">
@@ -97,10 +114,18 @@ export function ManageChoices({items,busy,lock,refresh,back}:Props){
        {!confirming?<div className="row">
          <label>New value<input maxLength={selected.limit} value={replacement} onChange={e=>edit(e.target.value)}/></label>
          <button className="primary" disabled={busy||!next||next===value} onClick={()=>confirm(true)}>Rename value</button>
-         <button className="danger" disabled={busy} onClick={()=>{edit('');confirm(true)}}>Delete value</button>
+         {selected.kind==='condition'&&rows.length?
+           <label>Merge into<select value={list.some(v=>v.value===next&&next!==value)?next:''}
+             onChange={e=>{edit(e.target.value||value);if(e.target.value)confirm(true)}}>
+             <option value="">Choose another condition…</option>
+             {values.filter(v=>v!==value).map(v=><option key={v}>{v}</option>)}
+           </select></label>:
+           <button className="danger" disabled={busy||(selected.kind==='condition'&&list.length<2)} onClick={()=>{edit('');confirm(true)}}>Delete value</button>}
        </div>:<div className="sheet">
           <strong>{deleting?'Delete “'+value+'”':'Rename “'+value+'” to “'+next+'”'}{rows.length?' on '+rows.length+(rows.length===1?' item':' items'):' from this list'}?</strong>
-         <p>{deleting?'Only this field will be cleared. All items will be kept.':'Any matching options will be combined.'} {rows.length>0?'Changes appear in item history.':''}</p>
+         <p>{deleting?(selected.itemType==='Motherboard'&&['RAM sockets','Expansion slots'].includes(selected.field)?
+            'Matching rows will be removed, including installed modules of a removed socket type. Other rows will stay.':
+            'Only this field will be cleared. All items will be kept.'):'Any matching options will be combined.'} {rows.length>0?'Changes appear in item history.':''}</p>
          <div className="actions">
            <button disabled={busy} onClick={()=>{confirm(false);edit(value)}}>Cancel</button>
            <button className={deleting?'danger':'primary'} disabled={busy} onClick={()=>void apply()}>{deleting?'Confirm deletion':'Confirm rename'}</button>

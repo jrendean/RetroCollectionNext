@@ -34,6 +34,9 @@ public static class Capture
             return Results.BadRequest("Invalid item details.");
         }
         if(details==null||details.ListedOn!=null||!details.Valid(form["collection"].ToString()))return Results.BadRequest("Check the item fields, quantities and HTTPS references.");
+        if(!BoardSpecs.Valid(form["itemType"].ToString(),details.Specs)||
+            !await ItemConditions.Allowed(db,form["collection"].ToString(),details.Condition))
+            return Results.BadRequest("Check the board rows and select a saved condition.");
         var draft = new Draft {
             InInventory=true, Details=details.Encode(),
             RequestId=key, Collection=form["collection"].ToString().Trim(),

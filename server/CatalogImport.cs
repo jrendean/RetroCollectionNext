@@ -162,6 +162,7 @@ public static class CatalogImport
         var param=new SqlParameter("@catalog",SqlDbType.NVarChar,-1){Value=JsonSerializer.Serialize(data)};
         await db.Database.ExecuteSqlRawAsync(sql,[param],cancel);
         if(data.DropdownValues==null)await DropdownValue.Populate(db,true);
+        else await ItemConditions.Initialize(db);
 
         var created=new List<(string Name,ETag Tag)>();
         try{

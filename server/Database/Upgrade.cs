@@ -30,6 +30,7 @@ internal static class Upgrade
         // can still be opened and upgraded in place, including nonempty local volumes.
         if(await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM dbo.CatalogVersions WHERE Version=1 AND COL_LENGTH('dbo.Drafts','Ownership') IS NOT NULL").SingleAsync()==1){
             if(install)await DropdownValue.Populate(db,true);
+            else await ItemConditions.Initialize(db);
             await transaction.CommitAsync();
             return;
         }

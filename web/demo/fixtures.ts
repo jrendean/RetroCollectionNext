@@ -72,7 +72,7 @@ export function sampleCatalog(){
  tower.notes='The CMOS battery was replaced. Test the clock after a cold start.'
  board.notes='Ready for a new build. Includes the processor and memory.'
  sound.details.reviewReason='Check the markings on the audio chip and verify the jumper settings.'
- sound.details.condition=policy.conditions[0]
+ sound.details.condition='Untested'
  sound.details.manufacturer=''
  sound.details.model=''
  function attach(d:Item,host:Item,slot:string){

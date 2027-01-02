@@ -1,4 +1,4 @@
-import {type Item,conditions} from './catalog'
+import {type Item,initialCondition} from './catalog'
 import policy from './collection-rules.json'
 
 export const collections=[...policy.computers,policy.games,policy.components]
@@ -56,7 +56,7 @@ export function newItem(collection:string):Item{
  return {
     id:'',collection,createdUtc:'',itemType:'',parentId:null,slot:null,notes:'',location:'',
     photos:[],photoVersion:'',inInventory:true,version:'',
-    details:{title:'',manufacturer:'',model:'',partNumber:'',revision:'',serial:'',condition:conditions[0],
+    details:{title:'',manufacturer:'',model:'',partNumber:'',revision:'',serial:'',condition:initialCondition,
       description:'',sources:'',quantity:1,specs:{}}
  }
 }

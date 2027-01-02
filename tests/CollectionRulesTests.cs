@@ -36,6 +36,7 @@ public sealed class CollectionRulesTests
         var data=new Details{Condition=state};
         Assert.True(data.Valid());
         Assert.Equal(state,Details.Parse(data.Encode()).Condition);
-        Assert.False(CollectionRules.ValidCondition("Any string"));
+        Assert.False(ItemConditions.ValidLabel("Needs review"));
+        Assert.True(ItemConditions.ValidLabel("Pending bench test"));
     }
 }

@@ -87,6 +87,9 @@ public static class Inventory
             if(CheckSystem(row,null,rows) is string problem)return Results.Conflict(problem);
         }
         var old=row.EditableFields().Details;
+        if(!BoardSpecs.Valid(input.ItemType,input.Details.Specs) ||
+           !await ItemConditions.Allowed(db,input.Collection,input.Details.Condition,old.Condition))
+            return Results.BadRequest("Check the board rows and select a condition from Manage dropdowns.");
         if(input.Details.ListedOn!=old.ListedOn)
             return Results.BadRequest("Change the listing through catalog status.");
         if(old.ReviewReason!=input.Details.ReviewReason)

@@ -28,7 +28,7 @@ public sealed record Details
     public bool Valid(string collection="") =>
         Title is {Length:<=150} && Manufacturer is {Length:<=90} && Model is {Length:<=120}
         && Revision is {Length:<=64} && PartNumber is {Length:<=120} && Serial is {Length:<=128}
-        && CollectionRules.ValidCondition(Condition)
+        && ItemConditions.ValidLabel(Condition)
         && Description is {Length:<=3000} && Quantity is >=0 and <=1000000
         && (Quantity>0 || CollectionRules.IsComponent(collection))
         && (ReviewReason==null || (ReviewReason.Length<=300 && !string.IsNullOrWhiteSpace(ReviewReason) && !ReviewReason.Any(char.IsControl)))
@@ -40,7 +40,7 @@ public sealed record Details
     public static bool ValidSpecKey(string key) => key.Trim().Length is >0 and <=60 &&
         !key.Any(char.IsControl) && key is not ("__proto__" or "prototype" or "constructor");
 
-    // References are hyperlinks for a person. The API never fetches user-submitted URLs.
+    // Ordinary references stay links. Board lookup accepts only a validated identifier.
     public static bool SafeUrl(string url) => Uri.TryCreate(url,UriKind.Absolute,out var uri) &&
         uri.Scheme=="https" && uri.UserInfo.Length==0 && uri.HostNameType==UriHostNameType.Dns &&
         uri.Host.Contains('.') && !uri.IsLoopback && !url.Contains('\\') && !url.Any(char.IsControl);

@@ -50,15 +50,5 @@
     "Diode",
     "Connector",
     "Printed circuit board"
-  ],
-  "conditions": [
-    "Untested",
-    "Working",
-    "Tested",
-    "Repaired",
-    "Partially working",
-    "Needs repair",
-    "Faulty",
-    "For parts"
   ]
 }

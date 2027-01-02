@@ -2,7 +2,7 @@ import {useDraft,emptyFilters} from './navigation'
 import {InventoryFilters,Thumbnail,matchesSpecs,matchesPhoto,useInventoryLayout} from './Collections'
 import {useState,useEffect} from 'react'
 import {Plus,Minus,History,ArrowLeft,Download,Search,ChevronRight,Boxes} from 'lucide-react'
-import {type Item,ancestors,whereabouts,nameOf,endpoint,change,conditions,download,filterCatalog} from './catalog'
+import {type Item,ancestors,whereabouts,nameOf,endpoint,change,download,filterCatalog} from './catalog'
 import {request} from './media'
 
 type Link={items:Item[];open:(d:Item)=>void}
@@ -159,6 +159,7 @@ export function Workshop({item,items,open,changed,readOnly=false}:Link&{item:Ite
  const [history,show]=useState(readOnly)
  const [events,record]=useState<EventEntry[]>([])
  const [note,setNote]=useState('')
+ const [activity,category]=useState('Maintenance')
  const [error,fail]=useState('')
  const [busy,wait]=useState(false)
  const parents=ancestors(item,items)
@@ -203,7 +204,7 @@ export function Workshop({item,items,open,changed,readOnly=false}:Link&{item:Ite
  useEffect(()=>{if(history)void load()},[history,item.id])
  async function addNote(){
    wait(true);fail('')
-   try{await change(item,'/history',{text:note});setNote('');await load()}
+   try{await change(item,'/history',{text:activity+': '+note.trim()});setNote('');await load()}
    catch(e){fail((e as Error).message)}
    finally{wait(false)}
  }
@@ -227,7 +228,10 @@ export function Workshop({item,items,open,changed,readOnly=false}:Link&{item:Ite
  return <section className="box assembly">
   {!readOnly&&<div className="tabs"><button aria-pressed={!history} onClick={()=>show(false)}>Installed parts ({installed.length})</button>
    <button onClick={()=>{start(undefined,false);show(true)}} aria-pressed={history}><History/>History</button></div>}
-  {history?<>{metadata&&<Provenance info={metadata} id={item.id}/>}{readOnly?<h2>History</h2>:<><label>Test, repair or maintenance note<textarea maxLength={1200} value={note} rows={2} onChange={e=>setNote(e.target.value)}/></label>
+  {history?<>{metadata&&<Provenance info={metadata} id={item.id}/>}{readOnly?<h2>History</h2>:<><label>Activity type<select value={activity} onChange={e=>category(e.target.value)}>
+      {['Maintenance','Test','Repair'].map(kind=><option key={kind}>{kind}</option>)}
+    </select></label>
+    <label>Test, repair or maintenance note<textarea maxLength={1180} value={note} rows={2} onChange={e=>setNote(e.target.value)}/></label>
     <button disabled={busy||!note.trim()} onClick={addNote}>Log activity</button></>}
     {events.map((event,i)=><div className="block" key={i}><small>{localTime(event.createdUtc)}{event.actor&&' · '+event.actor}</small><p>{event.description}</p></div>)}
   </>:<>
