@@ -194,7 +194,7 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
     </div>
     <aside className="side">
       {creating&&<section className="sheet"><PhotoPicker {...{photos,index,select,add,remove,busy,primary,mark}}/></section>}
-      <Review item={reviewItem} requestId={requestId.current} fields={fields} apply={accept}/>
+      <Review item={reviewItem} sources={d.sources} requestId={requestId.current} fields={fields} apply={accept}/>
     </aside>
     <div className="sheet properties">
     <h2>Item details</h2>

@@ -17,6 +17,20 @@ export function copySpecs(type:string,stock:Specs,current:Specs){
  return {...modelSpecs(type,stock),...Object.fromEntries(Object.entries(current).filter(([key])=>installed(type,key)))}
 }
 
+export function visibleSpecs(type:string,specs:Specs){
+ if(type!=='Laptop')return specs
+ const {rows}=laptopPairs(Object.keys(specs),specs)
+ const configured=Object.fromEntries(rows.filter(row=>specs[row.configured]).map(row=>[row.name,specs[row.configured]]))
+ // Keep standalone specifications such as a battery part number and legacy-only values.
+ const single=Object.entries(specs).filter(([key])=>{
+   const {name,side}=column(key)
+   if(side)return false
+   const alias=Object.hasOwn(legacy,key.toLowerCase())?legacy[key.toLowerCase()]:name
+   return !Object.keys(configured).some(k=>k.toLowerCase()===alias.toLowerCase())
+ })
+ return {...configured,...Object.fromEntries(single)}
+}
+
 const legacy:Record<string,string>={
  'ram':'RAM (built-in)',storage:'HD',display:'Screen',graphics:'Video',
  'optical drive':'Optical','operating system':'OS (shipped)'

@@ -52,16 +52,18 @@ export function ModelEditor({model,remove,items,cancel,complete,lock}:Props){
        <Specifications type={model.itemType} d={d} patch={patch} items={items} generation={generation}
          resetBoard={resetBoard} keyText={key} enter={enter} fail={fail} library/>
      </>}
-     {count>0&&<label className="confirm-model"><input type="checkbox" required/>
-       {remove?'Unlink':'Update'} all {count} linked {count===1?'item':'items'}</label>}
-     {error&&<p role="alert">{error}</p>}
+
+
      <div className="actions sticky">
        <button type="button" onClick={cancel}>Cancel</button>
+       {count>0&&<label className="confirm-model"><input type="checkbox" required/>
+         {remove?'Unlink':'Update'} all {count} linked {count===1?'item':'items'}</label>}
+       {error&&<p role="alert">{error}</p>}
        <button className={remove?'danger':'primary'} disabled={busy||count!==model.copies||!remove&&!dirty}>
          {remove?'Confirm deletion':'Save shared model'}
        </button>
      </div>
-     {count!==model.copies&&<p role="alert">Linked copies changed. Reopen Shared models before continuing.</p>}
+     {count!==model.copies&&<p role="alert">This form shows {count} linked copies but the library reports {model.copies}. Reopen Shared models and check the list before continuing.</p>}
    </fieldset>
  </form>
 }

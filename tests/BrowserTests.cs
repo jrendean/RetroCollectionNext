@@ -110,6 +110,18 @@ public sealed class BrowserTests
             db.Add(entry);
             await db.SaveChangesAsync();
             Assert.Equal(1,entry.Id);
+            // Local administrator credentials would otherwise hide missing runtime permissions.
+            await using var roleCheck=await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlRawAsync("CREATE USER [retro_capture] WITHOUT LOGIN;");
+            await db.Database.ExecuteSqlRawAsync(Provision.LibraryAccess);
+            await db.Database.ExecuteSqlRawAsync("""
+                EXECUTE AS USER='retro_capture';
+                IF COALESCE(HAS_PERMS_BY_NAME('dbo.SharedModels','OBJECT','DELETE'),0)<>1
+                    THROW 51080,'Runtime cannot delete shared templates',1;
+                DELETE FROM dbo.SharedModels WHERE 1=0;
+                REVERT;
+                """);
+            await roleCheck.RollbackAsync();
         }
         foreach(var scope in actors){
             var address=scope.Connection(sql.ConnectionString);

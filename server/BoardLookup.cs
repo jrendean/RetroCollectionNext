@@ -26,34 +26,69 @@ internal sealed partial class BoardLookup(IHttpClientFactory clients,TimeProvide
     [GeneratedRegex(@"\A[a-z0-9][a-z0-9_.,-]{0,145}\z",RegexOptions.CultureInvariant)]
     private static partial Regex BoardName();
 
+    internal static IResult Problem(string source,string stage,string message,int? upstream=null,int hops=0,int status=502)=>
+        Results.Json(new {source,stage,message,upstream,hops},statusCode:status);
+
+    private static string Advice(int code)=>code switch {
+        403=>"The site refused the request. Open the reference to check availability.",
+        404 or 410=>"The board page is missing. Check the name and revision in the link.",
+        429=>"The site is limiting requests. Wait a minute before trying again.",
+        >=500=>"The site is temporarily unavailable. Try again later.",
+        _=>"The site did not return a board page. Check the reference."
+    };
+
     internal async Task<IResult> Fetch(BoardRequest input,CancellationToken token)
     {
         if(input.Slug is null||!BoardName().IsMatch(input.Slug))
             return Results.BadRequest("Use a motherboard page from The Retro Web.");
+        var url=Root+input.Slug;
         lock(gate){
             var now=clock.GetUtcNow();
-            if(now<next)return Results.StatusCode(429);
+            if(now<next)return Problem(url,"Request limit",$"Try again in {Math.Ceiling((next-now).TotalSeconds)} seconds.",status:429);
             next=now.AddSeconds(6);
         }
-        var url=Root+input.Slug;
+        int? code=null;
+        var stage="Download";
+        int hop=0;
         try{
             using var client=clients.CreateClient("boards");
-            for(var hop=0;hop<=2;hop++){
-                using var response=await client.GetAsync(url,token);
-                if(response.IsSuccessStatusCode&&response.Content.Headers.ContentType?.MediaType=="text/html"){
-                    var preview=Parse(url,await response.Content.ReadAsStringAsync(token));
-                    if(preview.Fields.Count>0)return Results.Ok(preview);
-                    break;
+            for(;;){
+                code=null;
+                string destination;
+                using(var response=await client.GetAsync(url,token)){
+                    code=(int)response.StatusCode;
+                    if(response.IsSuccessStatusCode){
+                        if(response.Content.Headers.ContentType?.MediaType is not ("text/html" or "application/xhtml+xml"))
+                            return Problem(url,"Response format","Expected an HTML board page. Open the reference to check it.",code,hop);
+                        stage="Read specifications";
+                        var html=await response.Content.ReadAsStringAsync(token);
+                        var preview=Parse(url,html);
+                        if(preview.Fields.Count>0)return Results.Ok(preview);
+                        return Problem(url,stage,html.Length==0?"The page was empty.":
+                            "The page loaded but contained no recognized specification rows. Verify the revision or send the board link for review.",code,hop,422);
+                    }
+                    if(code is <300 or >=400)return Problem(url,stage,Advice(code.Value),code,hop);
+                    if(hop==2)return Problem(url,"Redirect","The two-redirect limit was reached. Paste the final board page instead.",code,hop);
+                    if(!Redirect(url,response,out destination))
+                        return Problem(url,"Redirect","The redirect was missing, repeated, or outside the allowed motherboard pages. Paste the final board link.",code,hop);
                 }
-                if(hop==2||!Redirect(url,response,out var destination))break;
+                hop++;
                 url=destination;
-                response.Dispose();
                 await Task.Delay(TimeSpan.FromSeconds(6),clock,token);
             }
         }catch(Exception ex)when(ex is HttpRequestException or OperationCanceledException or InvalidOperationException or IOException){
             token.ThrowIfCancellationRequested();
+            // Never send exception text, request headers or third-party page bodies to the client.
+            var reason=ex switch {
+                OperationCanceledException=>"The board site did not respond within 10 seconds. Try again later.",
+                HttpRequestException {HttpRequestError:HttpRequestError.NameResolutionError}=>"DNS could not resolve the board site.",
+                HttpRequestException {HttpRequestError:HttpRequestError.SecureConnectionError}=>"Unable to establish a secure TLS connection to the site.",
+                HttpRequestException {HttpRequestError:HttpRequestError.ConfigurationLimitExceeded}=>"The page exceeded the 512 KiB download limit.",
+                HttpRequestException {HttpRequestError:HttpRequestError.ConnectionError}=>"The connection to the board site failed.",
+                _=>"The response was incomplete or unreadable. Check the public link and try again."
+            };
+            return Problem(url,stage,reason,code,hop,ex is OperationCanceledException?504:502);
         }
-        return Results.BadRequest("Could not read board specifications. Check the reference or enter the details manually.");
     }
 
     // A legacy board name can point to an ID and then to a revision-specific slug.

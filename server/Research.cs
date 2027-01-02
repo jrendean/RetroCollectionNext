@@ -49,7 +49,7 @@ public sealed class Research(IConfiguration config, ResearchProvider provider, I
     {
         app.MapGet("/api/research",async (Catalog db,CancellationToken cancellation)=>{
             var count=provider.Enabled&&daily>0 ? await UsedToday(db,DateTime.UtcNow,cancellation) : 0;
-            return Results.Ok(new {enabled=provider.Enabled&&daily>0,search,model=provider.Simulated?"Offline":ResearchProvider.Model,provider=provider.Name,daily,count});
+            return Results.Ok(new {enabled=provider.Enabled&&daily>0,search,model=provider.Simulated?"Offline":ResearchProvider.Model,searchModel=provider.Simulated?"Offline":provider.SearchModel,provider=provider.Name,daily,count});
         });
         var group=app.MapGroup("/api/items/RC-{id:int}/research");
         group.MapPost("/quote",Estimate);
@@ -90,8 +90,8 @@ public sealed class Research(IConfiguration config, ResearchProvider provider, I
         }
         // Planning estimate, not a provider-enforced dollar ceiling. 768 px JPEG at 32px tiles.
         var input=600+JsonSerializer.Serialize(data.Fields).Length+data.Images.Length*1417+(data.Search?8000:0);
-        var estimate=(input*0.05m+OutputAllowance*0.40m)/1_000_000m+(data.Search?3*provider.SearchPrice:0m);
-        return Results.Ok(new {ticket,estimate=provider.Simulated?0m:estimate});
+        var estimate=provider.TokenEstimate(input,OutputAllowance,data.Search)+(data.Search?3*provider.SearchPrice:0m);
+        return Results.Ok(new {ticket,model=provider.Simulated?"Offline":data.Search?provider.SearchModel:ResearchProvider.Model,estimate=provider.Simulated?0m:estimate});
     }
 
     private async Task<IResult> Run(int id,Approval approval,Catalog db,CancellationToken cancellation)
@@ -136,7 +136,19 @@ public sealed class Research(IConfiguration config, ResearchProvider provider, I
             logger.LogWarning("Research request {Run} failed ({Reason})",run.Id,e.GetType().Name);
             run.Outcome="Failed";
             await db.SaveChangesAsync();
-            return Results.BadRequest("No usable answer. This attempt counts towards the daily limit and may have been billed.");
+            var reason=e switch{
+                HttpRequestException {StatusCode:not null} api=>$"{provider.Name} returned HTTP {(int)api.StatusCode.Value}."+(api.StatusCode switch{
+                    System.Net.HttpStatusCode.TooManyRequests=>" Provider quota reached. Try again later.",
+                    System.Net.HttpStatusCode.NotFound=>" Check the deployment name.",
+                    System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden=>" Check the deployment identity and access.",
+                    _=>" Check the selected model and tool support."
+                }),
+                AuthenticationFailedException or Azure.RequestFailedException=>"Could not authenticate to the research service.",
+                OperationCanceledException=>"Research timed out before the provider responded.",
+                HttpRequestException=>"Unable to connect to the research service.",
+                _=>"The research service returned an incomplete or unsupported answer."
+            };
+            return Results.BadRequest(reason+" This attempt counts towards the daily limit and may have been billed.");
         }
     }
 
@@ -149,7 +161,7 @@ public sealed class Research(IConfiguration config, ResearchProvider provider, I
         var content=new List<object>{new {type="input_text",text=JsonSerializer.Serialize(input.Fields)}};
         content.AddRange(input.Images.Select(image=>new {type="input_image",image_url=image,detail="high"}));
         var payload=new Dictionary<string,object>{
-            ["model"]=provider.Deployment,["store"]=false,["max_output_tokens"]=OutputAllowance,
+            ["model"]=provider.Target(input.Search),["store"]=false,["max_output_tokens"]=OutputAllowance,
             ["reasoning"]=new {effort="minimal"},
             ["instructions"]="""
                 Identify the vintage computer, component or game. Compare all views. Inputs,

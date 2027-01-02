@@ -57,15 +57,52 @@ public class BoardLookupTests
         Assert.Empty(BoardLookup.Parse("https://example.invalid/","<p>Unrecognized layout</p>").Fields);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden,"text/html","Forbidden",403,"refused")]
+    [InlineData(HttpStatusCode.NotFound,"text/html","Missing",404,"missing")]
+    [InlineData(HttpStatusCode.TooManyRequests,"text/html","slow",429,"limiting")]
+    [InlineData(HttpStatusCode.ServiceUnavailable,"text/html","failure",503,"unavailable")]
+    [InlineData(HttpStatusCode.OK,"application/json","{}",200,"HTML")]
+    [InlineData(HttpStatusCode.OK,"text/html","<p>Changed layout</p>",200,"recognized")]
+    [InlineData(HttpStatusCode.Found,"text/html","moved",302,"redirect")]
+    public async Task Shows_the_stage_and_upstream_status_without_copying_provider_data(
+        HttpStatusCode status,string type,string content,int upstream,string hint)
+    {
+        using var pages=new Pages{Response=new(status){Content=new StringContent(content+"PRIVATE_MARKER",null,type)}};
+        var reader=new BoardLookup(pages,TimeProvider.System);
+        var reply=await reader.Fetch(new("example-board"),default);
+        var detail=System.Text.Json.JsonSerializer.Serialize(((IValueHttpResult)reply).Value);
+        Assert.Contains("\"upstream\":"+upstream,detail,StringComparison.Ordinal);
+        Assert.Contains(hint,detail,StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("PRIVATE_MARKER",detail,StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Timeouts_and_DNS_failures_omit_exception_messages()
+    {
+        foreach(var failure in new Exception[]{new TaskCanceledException("sensitive"),
+            new HttpRequestException(HttpRequestError.NameResolutionError,"sensitive")}){
+            using var pages=new Pages{Failure=failure};
+            var reader=new BoardLookup(pages,TimeProvider.System);
+            var reply=await reader.Fetch(new("example-board"),default);
+            var detail=System.Text.Json.JsonSerializer.Serialize(((IValueHttpResult)reply).Value);
+            Assert.Contains(failure is TaskCanceledException?"seconds":"DNS",detail,StringComparison.Ordinal);
+            Assert.DoesNotContain("sensitive",detail,StringComparison.Ordinal);
+        }
+    }
+
     sealed class Pages : HttpMessageHandler,IHttpClientFactory
     {
+        public HttpResponseMessage? Response {get;init;}
+        public Exception? Failure {get;init;}
         public int Count {get;private set;}
         public HttpClient CreateClient(string name)=>new(this,false);
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
         {
             Assert.StartsWith("https://theretroweb.com/motherboards/s/",request.RequestUri!.AbsoluteUri,StringComparison.Ordinal);
             Count++;
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(Sample,null,"text/html")});
+            if(Failure!=null)throw Failure;
+            return Task.FromResult(Response??new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(Sample,null,"text/html")});
         }
     }
 

@@ -1,3 +1,4 @@
+import {visibleSpecs} from './laptop'
 import {ModelEditor,type LibraryAction} from './ModelEditor'
 import {Dropdowns,type DropdownValue} from './Choice'
 import {preview} from './transport'
@@ -352,7 +353,7 @@ function App(){
       {whereabouts(record,items)&&<p><MapPin/>{whereabouts(record,items)}</p>}
       {editable&&<button className="primary" onClick={()=>go('edit')}>Edit details</button>}
           <dl>{Object.entries({Manufacturer:record.details.manufacturer,Model:record.details.model,'Part number':record.details.partNumber,
-            Revision:record.details.revision,Serial:record.details.serial,...record.details.specs}).filter(([,v])=>!!v)
+            Revision:record.details.revision,Serial:record.details.serial,...visibleSpecs(record.itemType,record.details.specs)}).filter(([,v])=>!!v)
             .map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           {record.details.description&&<p>{record.details.description}</p>}
           {record.notes&&<><h2>Private notes</h2><p>{record.notes}</p></>}

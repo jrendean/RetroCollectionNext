@@ -364,7 +364,7 @@ async function check(){
        await page.route('**/research/check',route=>{
          approvals++
          assert.deepEqual(route.request().postDataJSON(),{ticket})
-         return route.fulfill({json:{suggestions:[{field:'model',value:'Mock CPU',confidence:'medium',
+         return route.fulfill({json:{suggestions:[{field:'manufacturer',value:'  intel ',confidence:'medium',evidence:'Matching marking'}, {field:'model',value:'Mock CPU',confidence:'medium',
            evidence:'Synthetic marking'}],sources:[],inputTokens:20,outputTokens:8}})
        })
        await click('Edit details')
@@ -384,7 +384,11 @@ async function check(){
        assert.equal(approvals,1)
        const model=page.getByLabel('Model',{exact:true})
        assert.notEqual(await model.inputValue(),'Mock CPU')
+       assert.equal(await page.getByRole('button',{name:'Use suggestion',exact:true}).count(),1)
+       assert.equal(await page.getByText('Matching marking',{exact:true}).count(),0)
        await click('Use suggestion')
+       assert.equal(await page.getByRole('button',{name:'Use suggestion',exact:true}).count(),0)
+       await page.getByText('All suggested values match this item.').waitFor()
        assert.equal(await model.inputValue(),'Mock CPU')
        assert.notEqual((await read(proc)).details.model,'Mock CPU')
        await click('Save details')
