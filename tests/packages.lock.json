@@ -46,6 +46,11 @@
         "resolved": "4.0.2",
         "contentHash": "zRaPcOvd5MTEJlYqRVf4J3zgr2yNL/QDUV13hNJAumjHOwEXvAnSBqSoWTkILdFXbWyQ+VJki7eTWoLJwv5AhQ=="
       },
+      "AngleSharp": {
+        "type": "Transitive",
+        "resolved": "1.11.4",
+        "contentHash": "LYU+UxlKjeKNflWAum3Of3gyhvv5hZW8oXftKZhMlriHQ++7iqBS9vJx3rCVfayJWSyXPc3TqJYT0x79zPdT1w=="
+      },
       "Apache.Arrow": {
         "type": "Transitive",
         "resolved": "22.1.0",
@@ -708,6 +713,7 @@
       "retrocollection.api": {
         "type": "Project",
         "dependencies": {
+          "AngleSharp": "[1.11.4, )",
           "Azure.Identity": "[1.21.0, )",
           "Azure.Storage.Blobs": "[12.30.2, )",
           "Magick.NET-Q8-AnyCPU": "[15.1.2, )",

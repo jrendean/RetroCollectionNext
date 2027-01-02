@@ -1,4 +1,9 @@
 [
+  {"kind":"condition","field":"","itemType":"","values":["Untested","Working","Tested","Repaired","Partially working","Needs repair","Faulty","For parts"]},
+  {"kind":"spec","itemType":"Motherboard","field":"Processor family","values":["8086","80286","80386","80486","Pentium","Pentium MMX","Pentium Pro","Pentium II","Pentium III","Pentium 4","K5","K6","K6-2","K6-III","Athlon","Duron","PowerPC","Motorola 68000"]},
+  {"kind":"spec","itemType":"Motherboard","field":"CPU","values":["Intel 386DX","Intel 486DX","Intel 486DX2","Intel 486DX4","AMD Am486","Cyrix 5x86","Intel Pentium","AMD K6-2"]},
+  {"kind":"spec","itemType":"Motherboard","field":"RAM sockets","values":["30-pin SIMM","72-pin SIMM","168-pin DIMM","184-pin DIMM","240-pin DIMM","288-pin DIMM","72-pin SO-DIMM","144-pin SO-DIMM","200-pin SO-DIMM","184-pin RIMM","DIP","SIPP","Onboard"]},
+  {"kind":"spec","itemType":"Motherboard","field":"Expansion slots","values":["8-bit ISA","16-bit ISA","32-bit EISA","VLB","32-bit VLB","16-bit MCA","32-bit MCA","32-bit PCI","64-bit PCI","AGP","PCI Express x1","PCI Express x4","PCI Express x8","PCI Express x16"]},
   {"kind":"manufacturer","itemType":"","field":"","values":["Intel","AMD","IBM","Apple","Commodore","Motorola","Western Digital","Seagate","Sony","Nintendo","Sega","Vishay","Texas Instruments","Murata","Panasonic","Nichicon","KEMET"]},
   {"kind":"location","itemType":"","field":"","values":["Workbench","Shelf A"]},
   {"kind":"spec","itemType":"Motherboard","field":"Form factor","values":["AT","Baby AT","ATX","MicroATX","Mini-ITX","LPX","NLX","3.5 in","5.25 in","2.5 in"]},

@@ -59,6 +59,7 @@ public partial class Program
         }
         builder.Services.AddSingleton(new ResearchProvider(builder.Configuration,local));
         builder.Services.AddSingleton<Research>();
+        BoardLookup.Register(builder.Services);
         builder.Services.AddHttpClient("research",c=>{
             c.Timeout=TimeSpan.FromSeconds(60); c.MaxResponseContentBufferSize=512*1024;
         }).ConfigurePrimaryHttpMessageHandler(()=>new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false})
@@ -85,6 +86,7 @@ public partial class Program
             if(await db.Database.SqlQueryRaw<int>("SELECT Version AS [Value] FROM dbo.CatalogVersions WHERE Version=1").SingleAsync()!=1)
                 throw new InvalidOperationException("Apply the catalog schema before the app starts.");
             await new PhotoStore(PhotoStore.Cloud(photos,builder.Configuration),configured).CheckPrivate();
+            await ItemConditions.EnsureLists(db);
         }
         app.Use(async(ctx,next)=>{
             try{await next();}
@@ -99,6 +101,7 @@ public partial class Program
         Inventory.Map(app);
         app.MapGet("/api/choices",async (Catalog db)=>await db.DropdownValues.AsNoTracking().OrderBy(x=>x.Value)
             .Select(x=>new {x.Kind,x.ItemType,x.Field,x.Value,version=Convert.ToHexString(x.Revision)}).ToListAsync());
+        app.MapPost("/api/boards/lookup",(BoardRequest input,BoardLookup lookup,CancellationToken token)=>lookup.Fetch(input,token));
         app.MapPost("/api/choices",ChoiceEdit.Apply);
         SharedModel.Map(app);
         Lifecycle.Map(app);

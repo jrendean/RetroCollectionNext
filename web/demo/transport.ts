@@ -1,3 +1,4 @@
+import {matchesOption,replaceOption,specValues,typeList,board as motherboard} from '../src/boardValues'
 import initialLists from '../../server/Database/dropdowns.seed.json'
 import type {DropdownValue} from '../src/Choice'
 import {type Item,type Profile,type SharedModel,active,ancestors,nameOf,isComponent} from '../src/catalog'
@@ -16,10 +17,17 @@ type Catalog={dropdowns:DropdownValue[];items:Item[];logs:Record<string,RecordLo
 
 function catalogs():Catalog{
   const saved=sessionStorage.getItem(key)
-  if(saved)return JSON.parse(saved)
+
   const catalog:Catalog={dropdowns:initialLists.flatMap(group=>group.values.map(value=>({
     kind:group.kind as DropdownValue['kind'],itemType:group.itemType,field:group.field,value,version:version()
   }))),items:sampleCatalog(),logs:{},models:[],lookups:0}
+  if(saved){
+    const old:Catalog=JSON.parse(saved)
+    if(old.dropdowns){
+      if(!old.dropdowns.some(v=>v.kind==='condition'))old.dropdowns.push(...catalog.dropdowns.filter(v=>v.kind==='condition'))
+      return old
+    }
+  }
   learn(catalog)
   save(catalog)
   return catalog
@@ -171,7 +179,9 @@ function learn(db:Catalog){
   for(const row of db.items.filter(active)){
     add('location',row.location)
     add('manufacturer',row.details.manufacturer)
-    for(const [key,value] of Object.entries(row.details.specs))add('spec',value,row.itemType,key)
+    for(const [key,value] of Object.entries(row.details.specs)){
+      for(const option of specValues(row.itemType,key,value))add('spec',option,row.itemType,row.itemType===motherboard?typeList(key):key)
+    }
   }
 }
 function save(db:Catalog){
@@ -201,6 +211,7 @@ async function handle(db:Catalog,path:string,op:RequestInit){
   const field=(key:string)=>String(data.get(key)??'').trim()
   const body:Payload=typeof op.body==='string'?JSON.parse(op.body):{}
   if(path==='access')return {local:true,canExport:false}
+  if(path==='boards/lookup')return {source:'Sample board',fields:{'RAM sockets':'4 × 72-pin SIMM','Expansion slots':'3 × 16-bit ISA','CPU socket':'PGA168'}}
   if(path==='models')return models(db)
   if(path==='choices'&&method==='GET')return db.dropdowns.sort((a,b)=>a.value.localeCompare(b.value))
   if(path==='choices'&&method==='POST'){
@@ -214,20 +225,25 @@ async function handle(db:Catalog,path:string,op:RequestInit){
       return {count:0}
     }
     ensure(old&&old.version===body.optionVersion,'Refresh the choices before editing.')
+    if(body.kind==='condition'&&!body.replacement)ensure(entries.length>1&&!Object.keys(body.versions).length,'Merge an in-use condition into another one.')
     if(!body.replacement||target&&old!==target)db.dropdowns=db.dropdowns.filter(x=>x!==old)
     else {old.value=body.replacement;old.version=version()}
     const rows=db.items.filter(d=>{
-      if(!active(d))return false
-      const current=body.kind==='location'?d.location:body.kind==='manufacturer'?d.details.manufacturer:
+      if(!active(d)||body.kind==='condition'&&isComponent(d.collection))return false
+      const current=body.kind==='condition'?d.details.condition:body.kind==='location'?d.location:body.kind==='manufacturer'?d.details.manufacturer:
         d.itemType===body.itemType?d.details.specs[body.field]:undefined
+      if(body.kind==='spec'&&d.itemType===body.itemType&&matchesOption(d.itemType,d.details.specs,body.field,body.value))return true
       return current?.trim().toLowerCase()===body.value.toLowerCase()
     })
     ensure(rows.length===Object.keys(body.versions).length&&rows.every(d=>body.versions[d.id]===d.version),
       'Items changed. Refresh before saving.')
     for(const d of rows){
-      if(body.kind==='location')d.location=body.replacement
+      if(body.kind==='condition')d.details.condition=body.replacement
+      else if(body.kind==='location')d.location=body.replacement
       else{
         if(body.kind==='manufacturer')d.details.manufacturer=body.replacement
+        else if(matchesOption(d.itemType,d.details.specs,body.field,body.value))
+          replaceOption(d.details.specs,body.field,body.value,body.replacement)
         else if(body.replacement)d.details.specs[body.field]=body.replacement
         else delete d.details.specs[body.field]
         if(d.modelId){

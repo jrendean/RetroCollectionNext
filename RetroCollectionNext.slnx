@@ -91,6 +91,8 @@
     <File Path="web/public/tdmrep.json" />
   </Folder>
   <Folder Name="/web/src/">
+    <File Path="web/src/Board.tsx" />
+    <File Path="web/src/BoardLookup.tsx" />
     <File Path="web/src/Choice.tsx" />
     <File Path="web/src/Collections.tsx" />
     <File Path="web/src/EditItem.tsx" />
@@ -101,6 +103,7 @@
     <File Path="web/src/Records.tsx" />
     <File Path="web/src/Research.tsx" />
     <File Path="web/src/Workshop.tsx" />
+    <File Path="web/src/boardValues.ts" />
     <File Path="web/src/catalog.css" />
     <File Path="web/src/catalog.ts" />
     <File Path="web/src/collection-rules.json" />

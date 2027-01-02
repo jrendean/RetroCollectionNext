@@ -1,9 +1,10 @@
+import {specValues} from './boardValues'
 import {thumbnail} from './media'
 import type {BrowseProps} from './navigation'
 import {useEffect,useState,useRef} from 'react'
 import {LayoutGrid,List,ChevronRight,ChevronLeft,Plus,ArrowUpRight,Box,Download,RefreshCw,Boxes,Layers} from 'lucide-react'
-import {choices} from './Choice'
-import {attributes,type Item,isComponent,nameOf,conditions,download,filterCatalog,whereabouts} from './catalog'
+import {choices,useOptions} from './Choice'
+import {attributes,type Item,isComponent,nameOf,download,filterCatalog,whereabouts} from './catalog'
 import {availablePart,collections,groupsOf,fitsCollection} from './groups'
 
 export type Show={items:Item[];open:(d:Item)=>void;add:(group:string)=>void;view:(group:string)=>void}
@@ -127,7 +128,7 @@ function properties(items:Item[],type:string,selected:Record<string,string>){
    fields.get(id)!.values.push(value)
  }
  for(const d of items){
-   for(const [field,value] of Object.entries(d.details.specs))add(field,value)
+   for(const [field,value] of Object.entries(d.details.specs))for(const option of specValues(d.itemType,field,value))add(field,option)
  }
  for(const [label,value] of Object.entries(selected))add(label,value)
  const order=attributes[type]??[]
@@ -149,7 +150,7 @@ export function matchesPhoto(item:Item,missing:boolean){
 export function matchesSpecs(item:Item,selected:Record<string,string>){
 
  return Object.entries(selected).every(([label,value])=>Object.entries(item.details.specs).some(
-   ([key,stored])=>normalize(label)===normalize(key)&&normalize(value)===normalize(stored)))
+   ([key,stored])=>normalize(label)===normalize(key)&&specValues(item.itemType,key,stored).some(option=>normalize(value)===normalize(option))))
 }
 
 export function useInventoryLayout(){
@@ -201,6 +202,7 @@ export function InventoryFilters({items,grid,layout,filters,changeFilters,clear,
 export function InventoryList({items,open,add,view,group,term,clear,refresh,build,filters,changeFilters}:Show&BrowseProps&{
  group:string;term:string;clear:()=>void;refresh:()=>void;build:()=>void
 }){
+ const conditions=useOptions()('condition')
  const {type,status:state,specs}=filters
  const {grid,layout}=useInventoryLayout()
  const kind=(type:string)=>changeFilters({type,specs:{}})

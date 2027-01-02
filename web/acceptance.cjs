@@ -112,11 +112,34 @@ async function check(){
    const atx=await hardware('Motherboard',{'Form factor':'ATX',Chipset:'TX'})
    const at=await hardware('Motherboard',{'Form factor':'AT',Chipset:'HX'})
    const slots='PCI '+token
+   await status(await api.post('/api/boards/lookup',{data:{slug:'../invalid'}}),400)
    const boards=await Promise.all(['TX','HX'].map(Chipset=>hardware('Motherboard',{Chipset,'Expansion slots':slots})))
    const scope={kind:'spec',itemType:'Motherboard',field:'Expansion slots',value:slots,replacement:'PCI and ISA',
      versions:Object.fromEntries(boards.map(d=>[d.id,d.version]))}
    const updateValues=data=>api.post('/api/choices',{data})
    const listValues=async()=>status(await api.get('/api/choices'),200)
+   const custom='Verified '+token
+   const conditionEdit={kind:'condition',field:'',itemType:'',value:'',replacement:custom,versions:{}}
+   await status(await updateValues(conditionEdit),200)
+   const customLabel=(await listValues()).find(v=>v.kind==='condition'&&v.value===custom)
+   const typeName='Fixture SIMM '+token
+   const counted=await hardware('Motherboard',{'RAM sockets':'4 × '+typeName+'\n2 × DIMM',RAM:'1 × '+typeName+' · 16 MB'})
+   await status(await put(counted,{condition:'Unknown '+token}),400)
+   const checked=await status(await put(counted,{condition:custom}),200)
+   const merge={...conditionEdit,value:custom,replacement:counted.details.condition,optionVersion:customLabel.version}
+   await status(await updateValues(merge),409)
+   merge.versions={[checked.id]:checked.version}
+   await status(await updateValues({...merge,replacement:''}),409)
+   await status(await updateValues(merge),200)
+   const merged=await read(checked)
+   assert.equal(merged.details.condition,counted.details.condition)
+   assert((await status(await api.get(item(checked)+'/history'),200)).some(e=>e.description.includes(custom)))
+   const replaceType={kind:'spec',field:'RAM sockets',itemType:'Motherboard',value:typeName,
+     replacement:'72-pin SIMM',versions:{[merged.id]:merged.version}}
+   await status(await updateValues(replaceType),200)
+   const revised=await read(merged)
+   assert.equal(revised.details.specs['RAM sockets'],'4 × 72-pin SIMM\n2 × DIMM')
+   assert.equal(revised.details.specs.RAM,'1 × 72-pin SIMM · 16 MB')
    const add={kind:'spec',itemType:'Motherboard',field:'Expansion slots',value:'',replacement:'New fixture '+token,versions:{}}
    await status(await updateValues(add),200)
    await status(await updateValues(add),409)
@@ -455,9 +478,10 @@ async function check(){
        assert.match(await meta.innerText(),/RC-\d+/)
        assert.match(await meta.innerText(),/Local trial/)
        assert.match(await meta.innerText(),/No completed AI lookup recorded/)
+       await page.getByLabel('Activity type').selectOption('Test')
        await page.getByRole('textbox',{name:/maintenance note/}).fill('POST verified')
        await click('Log activity')
-       await page.getByText('POST verified',{exact:true}).waitFor()
+       await page.getByText(/Test: POST verified$/).waitFor()
        await page.getByRole('button',{name:/Installed parts \(1\)/}).click()
        await click('Remove')
        await page.getByPlaceholder('Shelf, bin or workbench').fill('Bench 9')

@@ -21,3 +21,6 @@ The twelve demo JPEGs in `web/demo/public/hardware/` are fictional illustrations
 ## Public welcome artwork
 
 The four illustrations in `server/Welcome/` were generated for RetroCollection with OpenAI image generation. The original workbench scene was encoded as JPEG. A matching three-panel illustration was cropped and resized for the three feature images. All objects are fictional.
+## Motherboard reference lookup
+
+The owner app uses AngleSharp (MIT, https://github.com/AngleSharp/AngleSharp) to read a single public board page on request. Technical facts come from The Retro Web contributors (https://theretroweb.com/info/legal, CC BY-SA 4.0). Keep the source link with derived specifications and credit the contributors when sharing them. Counts and labels are reformatted. No site artwork, downloads or scripts are imported. The public demo uses synthetic values.
