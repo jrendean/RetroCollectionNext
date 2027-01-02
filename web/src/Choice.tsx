@@ -1,7 +1,7 @@
 import {useState,createContext,useContext} from 'react'
 
 type Props={
- label:string; value:string; values:string[]; change:(next:string)=>void
+ label:string;caption?:string; value:string; values:string[]; change:(next:string)=>void
  maxLength:number; empty?:string; required?:boolean; allowNew?:boolean
 }
 
@@ -15,19 +15,19 @@ export function choices(values:string[]){
 }
 
 // The stored value is the option. A new value joins the next form's list only after Save.
-export function Choice({label,value,values,change,maxLength,empty='Choose…',required=false,allowNew=true}:Props){
+export function Choice({label,caption=label,value,values,change,maxLength,empty='Choose…',required=false,allowNew=true}:Props){
  const [typing,type]=useState(false)
  let marker='__add__'
  while(values.includes(marker)||value===marker)marker+='_'
  const options=value&&!values.includes(value)?[value,...values]:values
  if(typing&&allowNew){
    return <div className="new-choice">
-    <label>{'New '+label.toLowerCase()}<input autoFocus maxLength={maxLength} required={required}
+    <label>{'New '+caption.toLowerCase()}<input aria-label={'New '+label.toLowerCase()} autoFocus maxLength={maxLength} required={required}
       value={value} onChange={e=>change(e.target.value)}/></label>
     <button className="text" type="button" onClick={()=>type(false)}>Show list</button>
    </div>
  }
- return <label>{label}<select aria-label={label} required={required} value={value} onChange={e=>{
+ return <label>{caption}<select aria-label={label} required={required} value={value} onChange={e=>{
    const next=e.target.value
    type(next===marker)
    change(next===marker?'':next)

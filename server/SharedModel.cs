@@ -15,17 +15,82 @@ public sealed class SharedModel
         Manufacturer=d.Manufacturer, Model=d.Model, Revision=d.Revision, PartNumber=d.PartNumber,
         Description=d.Description, Sources=d.Sources, Specs=d.Specs
     };
-    internal static string Signature(Details d)=>Shared(d).Encode();
+    public sealed record LibraryChange(string Version,int ExpectedCopies,Details? Details);
+
+    // Keep each laptop's installed upgrades with that physical machine.
+    internal static bool Configured(string type,string key)
+    {
+        if(type!="Laptop")return false;
+        const StringComparison mode=StringComparison.OrdinalIgnoreCase;
+        var words=key.Split([' ',':','–','-'],StringSplitOptions.RemoveEmptyEntries);
+        if(words.Length>1&&words[0].Equals("Stock",mode))return false;
+        return words.Length>1&&(words[0].Equals("Configured",mode)||words[^1].Equals("Configured",mode))||
+            key.EndsWith("(configured)",mode);
+    }
+
+    private static Details Fields(string type,Details input)=>Shared(input) with {
+        Specs=input.Specs.Where(p=>!Configured(type,p.Key)).ToDictionary()
+    };
+
+    internal static string Signature(Details d,string type)=>Fields(type,d).Encode();
     internal static bool Matches(SharedModel model,string type,Details details)=>
-        model.ItemType==type && model.Definition==Signature(details);
+        model.ItemType==type && (model.Definition==Signature(details,type) ||
+            (type=="Laptop" && Signature(Details.Parse(model.Definition),type)==Signature(details,type)));
+
+    // Used from both the library and the copy editor. All snapshots and events
+    // participate in the caller's single rowversion-checked SaveChanges.
+    static bool Update(Catalog db,SharedModel model,Details input,IEnumerable<Draft> rows,string actor)
+    {
+        var fields=Fields(model.ItemType,input);
+        model.Definition=fields.Encode();
+        foreach(var row in rows){
+            var physical=Details.Parse(row.Details);
+            var specs=new Dictionary<string,string>(fields.Specs);
+            foreach(var (key,value) in physical.Specs)
+                if(Configured(row.ItemType,key))specs[key]=value;
+            var merged=physical with {Manufacturer=fields.Manufacturer,Model=fields.Model,Revision=fields.Revision,
+                PartNumber=fields.PartNumber,Description=fields.Description,Sources=fields.Sources,Specs=specs};
+            if(!merged.Valid(row.Collection))return false;
+            row.Details=merged.Encode();
+            Inventory.Log(db,row.Id,"Updated shared model "+fields.Model+" from "+actor+".");
+        }
+        return true;
+    }
+
+    static async Task<IResult> Manage(Guid id,[Microsoft.AspNetCore.Mvc.FromBody] LibraryChange input,Catalog db,HttpRequest request)
+    {
+        var model=await db.SharedModels.FindAsync(id);
+        if(model==null)return Results.NotFound();
+        if(input.Version!=Convert.ToHexString(model.Revision))return Inventory.Stale();
+        var copies=await db.Drafts.IgnoreQueryFilters().Where(x=>x.ModelId==id).ToListAsync();
+        if(copies.Count!=input.ExpectedCopies)return Inventory.Stale();
+        if(HttpMethods.IsDelete(request.Method)){
+            foreach(var row in copies){
+                row.ModelId=null;
+                Inventory.Log(db,row.Id,"Shared model deleted. Kept this copy and its specifications.");
+            }
+            db.SharedModels.Remove(model);
+        }else{
+            if(input.Details is not Details details||!details.Valid()||string.IsNullOrWhiteSpace(details.Model)||
+               details.Specs.Keys.Any(key=>Configured(model.ItemType,key))||!BoardSpecs.Valid(model.ItemType,details.Specs))
+                return Results.BadRequest("Check the model name, specifications and HTTPS references.");
+            if(!Update(db,model,details,copies,"the model library"))return TooMany();
+        }
+        try{await db.SaveChangesAsync();}
+        catch(DbUpdateConcurrencyException){return Inventory.Stale();}
+        return Results.NoContent();
+    }
+
+    static IResult TooMany()=>Results.Conflict("A copy would exceed 40 fields. Remove a field before updating the model.");
 
     public static void Map(WebApplication app)
     {
+        app.MapMethods("/api/models/{id:guid}",["PUT","DELETE"],Manage);
         app.MapGet("/api/models",async (Catalog db)=>{
             var models=await db.SharedModels.AsNoTracking().OrderBy(x=>x.ItemType).ToListAsync();
             var counts=await db.Drafts.IgnoreQueryFilters().Where(i=>i.ModelId!=null).GroupBy(i=>i.ModelId!.Value)
                 .Select(g=>new {Id=g.Key,Total=g.Count()}).ToDictionaryAsync(g=>g.Id,g=>g.Total);
-            return models.Select(m=>new {m.Id,m.ItemType,details=Details.Parse(m.Definition),
+            return models.Select(m=>new {m.Id,m.ItemType,details=Fields(m.ItemType,Details.Parse(m.Definition)),
                 version=Convert.ToHexString(m.Revision),copies=counts.GetValueOrDefault(m.Id)});
         });
         var group=app.MapGroup("/api/items/RC-{id:int}");
@@ -39,7 +104,7 @@ public sealed class SharedModel
         if(!Inventory.Fresh(req,row)||row.ModelId!=null)return Inventory.Stale();
         var details=Details.Parse(row.Details);
         if(string.IsNullOrWhiteSpace(details.Model))return Results.BadRequest("Save a model number or name first.");
-        var model=new SharedModel {ItemType=row.ItemType,Definition=Signature(details)};
+        var model=new SharedModel {ItemType=row.ItemType,Definition=Signature(details,row.ItemType)};
         db.Add(model);
         row.ModelId=model.Id;
         Inventory.Log(db,id,"Created and linked shared model "+details.Model+".");
@@ -77,15 +142,7 @@ public sealed class SharedModel
             return Results.Conflict("Confirm the shared update or unlink this item.");
         var copies=await db.Drafts.IgnoreQueryFilters().Where(d=>d.ModelId==model.Id).ToListAsync();
         if(copies.Count!=link.ExpectedCopies)return Inventory.Stale();
-        model.Definition=Signature(input);
-        var shared=Shared(input);
-        foreach(var copy in copies){
-            var physical=Details.Parse(copy.Details);
-            copy.Details=(shared with { Title=physical.Title, Serial=physical.Serial,
-                Condition=physical.Condition, Quantity=physical.Quantity,
-                ListedOn=physical.ListedOn, ReviewReason=physical.ReviewReason }).Encode();
-            Inventory.Log(db,copy.Id,"Updated shared model "+input.Model+" from "+Draft.Code(row.Id)+".");
-        }
+        if(!Update(db,model,input,copies,Draft.Code(row.Id)))return TooMany();
         return null;
     }
 }

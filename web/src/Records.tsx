@@ -16,8 +16,8 @@ function Copy({row,open}:{row:Item;open:(d:Item)=>void}){
  </button>
 }
 
-export function Records({items,open,models,library,add,filters,changeFilters}:Browse&BrowseProps&{
-  models:SharedModel[];library:boolean;add:(m:SharedModel)=>void
+export function Records({items,open,models,library,add,manage,filters,changeFilters}:Browse&BrowseProps&{
+  models:SharedModel[];library:boolean;add:(m:SharedModel)=>void;manage:(m:SharedModel,remove:boolean)=>void
 }){
  const {keyword:term,ownership:filter}=filters
  const type=(keyword:string)=>changeFilters({keyword})
@@ -45,7 +45,11 @@ export function Records({items,open,models,library,add,filters,changeFilters}:Br
       <small>{m.itemType} · {rows.length} linked</small>
       <h2>{modelName(m)}</h2>
       {m.details.description&&<p>{m.details.description}</p>}
-      <button className="secondary" onClick={()=>add(m)}><Plus/>Add a copy</button>
+      <div className="library-actions">
+        <button className="secondary" onClick={()=>add(m)}><Plus/>Add a copy</button>
+        <button className="secondary" onClick={()=>manage(m,false)}>Edit model</button>
+        <button className="danger" onClick={()=>manage(m,true)}>Delete model</button>
+      </div>
       {rows.map(row=><Copy key={row.id} row={row} open={open}/>)}
     </section>)}</div>
    </>:<section className="box">

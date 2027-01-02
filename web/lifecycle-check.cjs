@@ -22,15 +22,49 @@ async function check(){
    const archive=()=>api.get('/api/archive').then(r=>status(r,200))
    const list=()=>api.get('/api/items').then(r=>status(r,200))
    const library=()=>api.get('/api/models').then(r=>status(r,200))
-   const createItem=async (title,serial,link)=>{
-     const details={title,manufacturer:'Acme',model:'A1 '+token,serial,specs:{Clock:'4 MHz'},sources:'https://example.org/manual'}
-     const data={requestId:crypto.randomUUID(),collection:'PC',itemType:'CPU',location:'Drawer '+serial,
+   const createItem=async (title,serial,link,itemType='CPU',specs={Clock:'4 MHz'})=>{
+     const details={title,manufacturer:'Acme',model:'A1 '+token,serial,specs,sources:'https://example.org/manual'}
+     const data={requestId:crypto.randomUUID(),collection:'PC',itemType,location:'Drawer '+serial,
        notes:'Physical '+serial,details:JSON.stringify(details),photos:sample}
      if(link)Object.assign(data,{sharedId:link.id,modelVersion:link.version})
      return status(await api.post('/api/items',{multipart:data}),200)
    }
    const transition=(row,action,parts={},note='')=>api.post(item(row)+'/state',{headers:version(row),data:{action,parts,note}})
    const edit=(row,patch,shared)=>api.put(item(row),{headers:version(row),data:{...row,details:{...row.details,...patch},shared}})
+   // Different installed configurations share only their factory specifications.
+   const ramField='Configured RAM (built-in)'
+   const unit=await createItem('Sample portable','P1',null,'Laptop',{RAM:'8 MB',[ramField]:'16 MB'})
+   const laptop=await status(await api.post(item(unit)+'/model',{headers:version(unit),data:{}}),200)
+   const originalModel=(await library()).find(m=>m.id===laptop.modelId)
+   assert.equal(originalModel.details.specs[ramField],undefined)
+   const twin=await createItem('Second portable','P2',originalModel,'Laptop',{RAM:'8 MB',[ramField]:'32 MB'})
+   const modelPath='/api/models/'+originalModel.id
+   const before={version:originalModel.version,expectedCopies:1}
+   await status(await api.delete(modelPath,{data:before}),409)
+   const freshModel=(await library()).find(m=>m.id===laptop.modelId)
+   const confirmation={version:freshModel.version,expectedCopies:2}
+   const rename={...freshModel.details,model:'Revised portable',specs:{RAM:'12 MB'}}
+   await status(await api.put(modelPath,{data:{...confirmation,details:{...rename,model:''}}}),400)
+   await status(await api.put(modelPath,{data:{...confirmation,details:{...rename,specs:{[ramField]:'16 MB'}}}}),400)
+   await status(await api.put(modelPath,{data:{...confirmation,details:rename}}),204)
+   await status(await api.delete(modelPath,{data:confirmation}),409)
+   const updatedTemplate=(await library()).find(m=>m.id===laptop.modelId)
+   const firstCopy=await read(laptop)
+   assert.equal(firstCopy.details.specs[ramField],'16 MB')
+   assert.equal(firstCopy.details.model,rename.model)
+   assert.equal(firstCopy.details.serial,'P1')
+   assert.equal((await read(twin)).details.specs[ramField],'32 MB')
+   const personal=await status(await edit(firstCopy,{specs:{RAM:'12 MB',[ramField]:'64 MB'}}),200)
+   assert.equal((await read(twin)).details.specs[ramField],'32 MB')
+   await status(await api.delete(modelPath,{data:{...confirmation,version:updatedTemplate.version}}),204)
+   assert.equal((await read(personal)).modelId,null)
+   assert.equal((await read(personal)).details.specs[ramField],'64 MB')
+   assert.equal((await read(twin)).details.specs.RAM,'12 MB')
+   assert.equal((await read(twin)).photos.length,1)
+   assert(!(await library()).some(m=>m.id===laptop.modelId))
+   // Retained values under the original RAM key must still be editable after unlink.
+   const reattached=await status(await api.post(item(personal)+'/model',{headers:version(await read(personal)),data:{}}),200)
+
    const first=await createItem('Sample A','A')
    const independent=await createItem('Sample B','B')
    const source=await status(await api.post(item(first)+'/model',{headers:version(first),data:{}}),200)
@@ -169,6 +203,20 @@ async function check(){
      await page.getByText('No matching models').waitFor()
      await search.fill(template.details.model)
      await fits()
+     await click('Edit model')
+     await page.getByRole('heading',{name:'Edit shared model'}).waitFor()
+     await page.getByLabel('Revision',{exact:true}).fill('L'+width)
+     await page.getByRole('checkbox',{name:/Update all/}).check()
+     await fits()
+     await click('Save shared model')
+     await page.getByText('Shared model updated.',{exact:true}).waitFor()
+     assert.equal((await read(linked)).details.revision,'L'+width)
+     await page.getByLabel('Search models').fill(template.details.model)
+     await click('Delete model')
+     await page.getByRole('heading',{name:'Delete shared model'}).waitFor()
+     await fits()
+     await click('Cancel')
+     await page.getByLabel('Search models').fill(template.details.model)
      await click('Add a copy')
      await page.getByRole('heading',{name:'Add item',exact:true}).waitFor()
      await page.getByRole('combobox',{name:'Shared model',exact:true}).waitFor()
@@ -208,6 +256,16 @@ async function check(){
      await click('Confirm return to inventory')
      await page.getByRole('button',{name:'Edit details',exact:true}).waitFor()
      await snapshot(page)
+     await menu('Shared models')
+     await page.getByLabel('Search models').fill(rename.model)
+     await page.locator('.copy-link[data-item-id="'+personal.id+'"]').first().click()
+     await click('Edit details')
+     assert.equal(await page.getByLabel('Stock RAM (built-in)',{exact:true}).inputValue(),'12 MB')
+     assert.equal(await page.getByLabel(ramField,{exact:true}).inputValue(),'64 MB')
+     assert.equal(await page.getByLabel('RAM',{exact:true}).count(),0)
+     await fits()
+     await click('Cancel')
+     assert.equal((await read(reattached)).details.specs.RAM,'12 MB')
      await ctx.close()
    }
  } finally {await api.dispose();await browser.close()}

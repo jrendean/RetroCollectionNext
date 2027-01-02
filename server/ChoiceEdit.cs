@@ -78,10 +78,11 @@ public sealed record ChoiceEdit(string Kind,string ItemType,string Field,string 
                 }
                 else if(next=="")details.Specs.Remove(edit.Field);
                 else details.Specs[edit.Field]=next;
-                if(edit.Kind!="condition"&&row.ModelId is Guid id){
+                if(edit.Kind!="condition"&&row.ModelId is Guid id&&
+                   !(edit.Kind=="spec"&&SharedModel.Configured(row.ItemType,edit.Field))){
                     var model=await db.SharedModels.FindAsync(id);
                     if(model==null)return Inventory.Stale();
-                    if(!linked.ContainsKey(id))model.Definition=SharedModel.Signature(details);
+                    if(!linked.ContainsKey(id))model.Definition=SharedModel.Signature(details,row.ItemType);
                     linked[id]=linked.GetValueOrDefault(id)+1;
                 }
                 row.Details=details.Encode();

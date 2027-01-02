@@ -4,14 +4,15 @@ import {preview} from './transport'
 
 type Specs=Record<string,string>
 type Result={source:string;fields:Specs}
-const page=/^https:\/\/theretroweb\.com\/motherboards\/s\/([a-z0-9][a-z0-9_-]{0,145})\/?(?:[?#].*)?$/i
+const page=/^https:\/\/(?:www\.)?theretroweb\.com\/motherboards\/s\/([a-z0-9][a-z0-9_.,-]{0,145})\/?(?:[?#].*)?$/i
 
 export function BoardLookup({sources,specs,apply}:{sources:string;specs:Specs;apply:(values:Specs)=>void}){
- const links=sources.split('\n').map(s=>s.trim()).filter(v=>page.test(v))
+ const links=sources.split('\n').map(s=>s.trim().replace(/%2c/ig,',').replace(/%2e/ig,'.')).filter(v=>page.test(v))
  const [source,choose]=useState('')
  const [working,busy]=useState(false)
  const [error,report]=useState('')
  const [result,show]=useState<Result>()
+ const [requested,remember]=useState('')
  const [selected,check]=useState<string[]>([])
  const url=links.includes(source)?source:links[0]
  async function lookup(){
@@ -21,6 +22,7 @@ export function BoardLookup({sources,specs,apply}:{sources:string;specs:Specs;ap
      const slug=preview?'sample-board':page.exec(url)?.[1].toLowerCase()
      if(!slug)throw Error('Choose a board reference.')
      const response=await request('boards/lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slug})})
+     remember(url)
      show(await response.json())
      check([])
    }catch(e){report((e as Error).message)}
@@ -32,7 +34,7 @@ export function BoardLookup({sources,specs,apply}:{sources:string;specs:Specs;ap
    {!preview&&links.length>1&&<label>Board reference<select value={url} disabled={working} onChange={e=>{choose(e.target.value);show(undefined)}}>
      {links.map(v=><option key={v}>{v}</option>)}</select></label>}
    {error&&<p role="alert">{error}</p>}
-   {result&&(preview||result.source===url.split(/[?#]/)[0].replace(/\/$/,'').toLowerCase())?<>
+   {result&&(preview||url===requested)?<>
      <p>{preview?'Sample specifications':<>Adapted from <a href={result.source} target="_blank" rel="noreferrer">The Retro Web contributors</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a></>}</p>
      {Object.entries(result.fields).map(([field,value])=><label key={field}>
        <input type="checkbox" checked={selected.includes(field)} onChange={e=>check(e.target.checked?[...selected,field]:selected.filter(f=>f!==field))}/>
@@ -46,7 +48,7 @@ export function BoardLookup({sources,specs,apply}:{sources:string;specs:Specs;ap
       <button type="button" onClick={()=>show(undefined)}>Dismiss</button>
      </div>
    </>:<button type="button" disabled={working||!preview&&!url} onClick={lookup}>
-     {working?'Looking up…':'Look up on The Retro Web'}
+     {working?'Looking up… This can take 20 seconds.':'Look up on The Retro Web'}
    </button>}
  </section>
 }

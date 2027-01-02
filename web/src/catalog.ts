@@ -17,7 +17,21 @@ export const initialCondition='Untested'
 const filters=new Set(['Needs review','Listed for sale','Out of stock','Loose','Installed','Assemblies'])
 export const isComponent=(name:string)=>name.trim().toLowerCase()===policy.components.toLowerCase()
 export const attributes:Record<string,string[]>={
-  Laptop:['Processor','CPU speed','RAM','Storage','Display','Resolution','Graphics','Optical drive','Battery','AC adapter','Operating system'],
+  Laptop:[
+    'Stock Processor','Configured Processor',
+    'Stock CPU Speed','Configured CPU Speed',
+    'Stock RAM (built-in)','Configured RAM (built-in)',
+    'Stock RAM (max)','Configured RAM (max)',
+    'Stock HD','Configured HD',
+    'Stock Optical','Configured Optical',
+    'Stock Screen','Configured Screen',
+    'Stock Resolution','Configured Resolution',
+    'Stock Video','Configured Video',
+    'Stock Internal Modem','Configured Internal Modem',
+    'Stock OS (shipped)','Configured OS (shipped)',
+    'Stock OS (max)','Configured OS (max)',
+    'Battery','AC adapter'
+  ],
   Computer:['Platform','Chassis','Power supply','Firmware','Operating system'],
   Motherboard:['Form factor','Chipset','Processor family','CPU socket','CPU','RAM sockets','RAM','Expansion slots','Power connectors','Battery','BIOS'],
   CPU:['Architecture','Socket','Clock (MHz)','Front-side bus (MHz)','L2 cache (KB)','Voltage (V)','Stepping','sSpec'],

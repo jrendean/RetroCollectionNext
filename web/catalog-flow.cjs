@@ -7,6 +7,22 @@ module.exports=async function catalogFlow(page){
   await page.locator('.new-item').click()
   await page.getByRole('heading',{name:'Add item',exact:true}).waitFor()
   const type=page.getByRole('combobox',{name:'Item type',exact:true})
+  await type.selectOption('Laptop')
+  const pairs=page.locator('.laptop-pair')
+  assert.equal(await pairs.count(),12)
+  for(const field of ['Processor','RAM','Storage','Display','Graphics','Operating system']){
+    assert.equal(await page.getByLabel(field,{exact:true}).count(),0)
+  }
+  for(const field of ['Processor','RAM (built-in)','RAM (max)','HD','OS (shipped)','OS (max)']){
+    assert.equal(await page.getByLabel('Stock '+field,{exact:true}).count(),1)
+    assert.equal(await page.getByLabel('Configured '+field,{exact:true}).count(),1)
+  }
+  for(const pair of await pairs.all()){
+    const fields=await pair.locator('label').evaluateAll(labels=>labels.map(label=>label.getBoundingClientRect()))
+    assert.equal(fields.length,2)
+    assert(Math.abs(fields[0].top-fields[1].top)<2&&fields[0].right<=fields[1].left)
+  }
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   await type.selectOption('Motherboard')
   const panel=page.locator('.board-editor')
   assert.deepEqual(await panel.locator('.processor-fields select').evaluateAll(nodes=>nodes.map(n=>n.parentElement.firstChild.textContent)),
@@ -23,7 +39,17 @@ module.exports=async function catalogFlow(page){
   await page.getByText('Installed total · 16 MB').waitFor()
   await click('+ Add slot')
   await page.getByLabel('Expansion slots type 1').selectOption('8-bit ISA')
-  if(await page.getByText('Preview a sample board lookup.').count()){
+  if(!await page.getByText('Preview a sample board lookup.').count()){
+    const references=page.getByLabel(/References .*one HTTPS link/)
+    const button=page.locator('.board-lookup button').first()
+    for(const slug of ['intel-rc440bx-rochester,-atx','test-rev.1.5','asus-p3b-f','test%2Erev%2C-1']){
+      await references.fill('https://theretroweb.com/motherboards/s/'+slug)
+      assert(await button.isEnabled())
+    }
+    await references.fill('https://theretroweb.com/motherboards/s/board/unsafe')
+    assert(await button.isDisabled())
+    await references.fill('')
+  }else{
     await click('Look up on The Retro Web')
     await page.locator('.board-lookup label').filter({hasText:'CPU socket'}).locator('input').check()
     await click('Apply selected')

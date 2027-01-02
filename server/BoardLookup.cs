@@ -23,7 +23,7 @@ internal sealed partial class BoardLookup(IHttpClientFactory clients,TimeProvide
           .RemoveAllLoggers();
     }
 
-    [GeneratedRegex(@"\A[a-z0-9][a-z0-9_-]{0,145}\z",RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[a-z0-9][a-z0-9_.,-]{0,145}\z",RegexOptions.CultureInvariant)]
     private static partial Regex BoardName();
 
     internal async Task<IResult> Fetch(BoardRequest input,CancellationToken token)
@@ -38,15 +38,42 @@ internal sealed partial class BoardLookup(IHttpClientFactory clients,TimeProvide
         var url=Root+input.Slug;
         try{
             using var client=clients.CreateClient("boards");
-            using var response=await client.GetAsync(url,token);
-            if(response.IsSuccessStatusCode&&response.Content.Headers.ContentType?.MediaType=="text/html"){
-                var preview=Parse(url,await response.Content.ReadAsStringAsync(token));
-                if(preview.Fields.Count>0)return Results.Ok(preview);
+            for(var hop=0;hop<=2;hop++){
+                using var response=await client.GetAsync(url,token);
+                if(response.IsSuccessStatusCode&&response.Content.Headers.ContentType?.MediaType=="text/html"){
+                    var preview=Parse(url,await response.Content.ReadAsStringAsync(token));
+                    if(preview.Fields.Count>0)return Results.Ok(preview);
+                    break;
+                }
+                if(hop==2||!Redirect(url,response,out var destination))break;
+                url=destination;
+                response.Dispose();
+                await Task.Delay(TimeSpan.FromSeconds(6),clock,token);
             }
         }catch(Exception ex)when(ex is HttpRequestException or OperationCanceledException or InvalidOperationException or IOException){
             token.ThrowIfCancellationRequested();
         }
         return Results.BadRequest("Could not read board specifications. Check the reference or enter the details manually.");
+    }
+
+    // A legacy board name can point to an ID and then to a revision-specific slug.
+    // Rebuild either destination under the pinned origin, never forward a raw Location.
+    internal static bool Redirect(string current,HttpResponseMessage response,out string target)
+    {
+        target="";
+        if((int)response.StatusCode is not (301 or 302 or 303 or 307 or 308)||
+           response.Headers.Location is not Uri location||!Uri.TryCreate(new Uri(current),location,out var uri)||
+           uri.GetLeftPart(UriPartial.Authority)!=new Uri(Root).GetLeftPart(UriPartial.Authority)||
+           uri.UserInfo!=""||uri.Query!=""||uri.Fragment!="")return false;
+        var path=uri.AbsolutePath.TrimEnd('/');
+        const string prefix="/motherboards/";
+        if(!path.StartsWith(prefix,StringComparison.Ordinal))return false;
+        var part=path[prefix.Length..];
+        if(part.StartsWith("s/",StringComparison.Ordinal)&&BoardName().IsMatch(part[2..]))
+            target=Root+part[2..];
+        else if(part.Length is >0 and <=10&&part.All(char.IsAsciiDigit))
+            target=new Uri(new Uri(Root),path).AbsoluteUri;
+        return target!=""&&current!=target;
     }
 
     private static string Text(IElement? node)=>string.Join(' ',(node?.TextContent??"").Split(

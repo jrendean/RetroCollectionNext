@@ -1,3 +1,4 @@
+import {ModelEditor,type LibraryAction} from './ModelEditor'
 import {Dropdowns,type DropdownValue} from './Choice'
 import {preview} from './transport'
 import {useEffect,useRef,useState} from 'react'
@@ -40,6 +41,7 @@ function App(){
  const [allRows,setItems]=useState<Item[]>([])
  const [options,setOptions]=useState<DropdownValue[]>([])
  const [models,setModels]=useState<SharedModel[]>([])
+ const [action,manage]=useState<LibraryAction>()
  const items=allRows.filter(active)
  const [recordId,select]=useState<string>()
  const record=allRows.find(row=>row.id===recordId)
@@ -78,7 +80,7 @@ function App(){
  }
  function go(next:Screen,message=''){
    // Leaving a form replaces it so Back cannot reopen a submitted draft.
-   const editor=(value:Screen)=>['add','build','photos','edit'].includes(value)
+   const editor=(value:Screen)=>['add','build','photos','edit','model-edit'].includes(value)
    if(screen!=='loading'&&(!editor(screen)||editor(next))&&(next!==screen||next==='detail'))navigation.push()
    if(next!==screen)setBrowse(emptyFilters)
    display(next,message)
@@ -296,7 +298,10 @@ function App(){
   {notice&&<p role="status" className="notice">{notice}</p>}
   {screen==='choices'&&<ManageChoices items={items} busy={busy} lock={setBusy} refresh={refresh} back={back}/>}
   {screen==='loading'&&!error&&<p>Connecting to your catalog…</p>}
-  {(screen==='archive'||screen==='models')&&<Records key={screen} {...browsing} items={allRows} models={models} open={props.open} library={screen==='models'} add={copy}/>}
+  {screen==='model-edit'&&action&&<ModelEditor key={action.model.id} {...action} items={allRows} lock={setBusy} cancel={back}
+    complete={msg=>{manage(undefined);go('models',msg);void refresh()}}/>}
+  {(screen==='archive'||screen==='models')&&<Records key={screen} {...browsing} items={allRows} models={models} open={props.open} library={screen==='models'} add={copy}
+     manage={(model,remove)=>{manage({model,remove});go('model-edit')}}/>}
   {preview&&screen==='home'&&<section className="try-catalog" aria-label="Demo activities">
    <div><h1>Explore a sample collection</h1>
     <p>Try a build, review a mystery card or update stock. The records and images are fictional. Photos stay in this tab and AI lookups are simulated.</p>

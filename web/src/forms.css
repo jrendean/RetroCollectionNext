@@ -241,3 +241,13 @@ dialog.photo-viewer[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
  .module-size{grid-column:1/-1}
  .layout-line>button{grid-column:2;justify-self:end}
 }
+.laptop-pairs{display:grid;gap:1rem;margin-bottom:1rem}
+.laptop-pairs p{margin:0}
+.editor .laptop-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(.5rem,2vw,1.2rem);margin:0;padding:.6rem 0 0;border:0;border-top:1px solid #89898960;min-width:0}
+.editor .laptop-pair>label,.editor .laptop-pair>.new-choice{margin:0;align-self:start}
+.editor .laptop-pair .inline{margin-top:0}
+.laptop-pair legend{padding-right:.6rem;font-weight:700}
+.laptop-pair label,.laptop-pair .inline,.laptop-pair .new-choice{min-width:0;overflow-wrap:anywhere}
+.laptop-pair input,.laptop-pair select{width:100%;min-width:0}
+.library-actions{display:flex;flex-wrap:wrap;gap:.6rem}
+.affected-copies{max-height:16rem;overflow:auto;overflow-wrap:anywhere}
