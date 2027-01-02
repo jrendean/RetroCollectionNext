@@ -16,6 +16,11 @@ import policy from './collection-rules.json'
 export const initialCondition='Untested'
 const filters=new Set(['Needs review','Listed for sale','Out of stock','Loose','Installed','Assemblies'])
 export const isComponent=(name:string)=>name.trim().toLowerCase()===policy.components.toLowerCase()
+// Keep historical specifications on stored items, even when retired from data entry.
+export function retiredSpec(type:string,field:string){
+ return type.trim().toLowerCase()==='cpu'&&field.trim().toLowerCase()==='sspec'
+}
+
 export const attributes:Record<string,string[]>={
   Laptop:[
     'Stock Processor','Configured Processor',
@@ -34,7 +39,7 @@ export const attributes:Record<string,string[]>={
   ],
   Computer:['Platform','Chassis','Power supply','Firmware','Operating system'],
   Motherboard:['Form factor','Chipset','Processor family','CPU socket','CPU','RAM sockets','RAM','Expansion slots','Power connectors','Battery','BIOS'],
-  CPU:['Architecture','Socket','Clock (MHz)','Front-side bus (MHz)','L2 cache (KB)','Voltage (V)','Stepping','sSpec'],
+  CPU:['Architecture','Socket','Clock (MHz)','Front-side bus (MHz)','L2 cache (KB)','Voltage (V)','Stepping'],
   Memory:['Module type','Capacity (MB)','Pins','Technology','Speed','Parity','ECC'],
   'Video card':['Bus','Chipset','Installed memory (MB)','Memory type','Data width (bits)','Outputs','BIOS'],
   'Sound card':['Bus','Chipset','FM synthesis','Ports','MIDI','Jumpers'],

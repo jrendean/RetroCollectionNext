@@ -1,6 +1,6 @@
 import {matchesOption} from './boardValues'
 import {useContext,useState} from 'react'
-import {attributes,isComponent,type Item,nameOf} from './catalog'
+import {attributes,retiredSpec,isComponent,type Item,nameOf} from './catalog'
 import {Dropdowns,type DropdownValue} from './Choice'
 import {request} from './media'
 import {useDraft} from './navigation'
@@ -12,7 +12,7 @@ type Props={items:Item[];busy:boolean;lock:(value:boolean)=>void;refresh:()=>Pro
 function fieldsFor(items:Item[],options:DropdownValue[]):Field[]{
  const fields=new Map<string,Field>()
  function register(itemType:string,field:string){
-   if(!itemType||itemType==='Motherboard'&&['Memory banks','RAM'].includes(field))return
+   if(!itemType||retiredSpec(itemType,field)||itemType==='Motherboard'&&['Memory banks','RAM'].includes(field))return
    const label=itemType+' · '+field
    fields.set(JSON.stringify([itemType,field]),{kind:'spec',field,itemType,label,limit:itemType==='Motherboard'&&['RAM sockets','Expansion slots'].includes(field)?100:300})
  }

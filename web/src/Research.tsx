@@ -1,7 +1,7 @@
 import {difference,newReference} from './suggestions'
 import {useEffect,useState} from 'react'
 import {Sparkles,ExternalLink,Check} from 'lucide-react'
-import {type Item,endpoint,nameOf,change} from './catalog'
+import {retiredSpec,type Item,endpoint,nameOf,change} from './catalog'
 import {request,thumbnail} from './media'
 import {useRef} from 'react'
 
@@ -45,6 +45,7 @@ export function Review({item,sources,fields,requestId,apply}:Props){
   const [busy,wait]=useState(false)
   const [error,fail]=useState('')
   const proposals=(results?.suggestions??[]).flatMap(s=>{
+    if(s.field.startsWith('spec:')&&retiredSpec(fields.itemType,s.field.slice(5)))return []
     const proposal=difference(fields,s.field,s.value)
     return proposal?[{...s,...proposal}]:[]
   })
