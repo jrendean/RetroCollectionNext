@@ -8,6 +8,9 @@ import {sampleCatalog} from './fixtures'
 import {picture} from './picture'
 
 export const preview=true
+export async function downloadBoard(_slug:string):Promise<string>{
+  throw Error('The demo uses sample board specifications.')
+}
 const key='retro-demo'
 const actor='Demo collector'
 const stamp=()=>new Date().toISOString()

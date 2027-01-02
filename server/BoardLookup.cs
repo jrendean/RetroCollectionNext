@@ -2,12 +2,13 @@ using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
 using System.Text.RegularExpressions;
 
-internal sealed record BoardRequest(string Slug);
+internal sealed record BoardRequest(string Slug,string? Html=null);
 internal sealed record BoardPreview(string Source,Dictionary<string,string> Fields);
 
 internal sealed partial class BoardLookup(IHttpClientFactory clients,TimeProvider clock)
 {
-    const string Root="https://theretroweb.com/motherboards/s/";
+    internal const int PageLimit=512*1024;
+    internal const string Root="https://theretroweb.com/motherboards/s/";
     private readonly object gate=new();
     private DateTimeOffset next;
 
@@ -16,7 +17,7 @@ internal sealed partial class BoardLookup(IHttpClientFactory clients,TimeProvide
         services.AddSingleton(provider=>new BoardLookup(provider.GetRequiredService<IHttpClientFactory>(),TimeProvider.System));
         services.AddHttpClient("boards",client=>{
             client.Timeout=TimeSpan.FromSeconds(10);
-            client.MaxResponseContentBufferSize=512*1024;
+            client.MaxResponseContentBufferSize=PageLimit;
             client.DefaultRequestHeaders.UserAgent.ParseAdd("RetroCollection/1.0 (+https://retrocollection.app/)");
             client.DefaultRequestHeaders.Accept.ParseAdd("text/html");
         }).ConfigurePrimaryHttpMessageHandler(()=>new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false})
@@ -30,18 +31,33 @@ internal sealed partial class BoardLookup(IHttpClientFactory clients,TimeProvide
         Results.Json(new {source,stage,message,upstream,hops},statusCode:status);
 
     private static string Advice(int code)=>code switch {
-        403=>"The site refused the request. Open the reference to check availability.",
+        403=>"The site refused the catalog server’s request. Try from this browser or open the reference.",
         404 or 410=>"The board page is missing. Check the name and revision in the link.",
         429=>"The site is limiting requests. Wait a minute before trying again.",
         >=500=>"The site is temporarily unavailable. Try again later.",
         _=>"The site did not return a board page. Check the reference."
     };
 
+    private static IResult Preview(string url,string html,int? code=null,int hops=0)
+    {
+        var preview=Parse(url,html);
+        if(preview.Fields.Count>0)return Results.Ok(preview);
+        return Problem(url,"Read specifications",html.Length==0?"The page was empty.":
+            "The page loaded but contained no recognized specification rows. Verify the revision or send the board link for review.",code,hops,422);
+    }
+
     internal async Task<IResult> Fetch(BoardRequest input,CancellationToken token)
     {
         if(input.Slug is null||!BoardName().IsMatch(input.Slug))
             return Results.BadRequest("Use a motherboard page from The Retro Web.");
         var url=Root+input.Slug;
+        // The owner can supply an anonymous public page for the same inert parser.
+        // This path makes no outbound requests, including for redirects or embedded resources.
+        if(input.Html is {} document){
+            if(System.Text.Encoding.UTF8.GetByteCount(document)>PageLimit)
+                return Problem(url,"Browser preview","The page exceeded the 512 KiB limit.",status:413);
+            return Preview(url,document);
+        }
         lock(gate){
             var now=clock.GetUtcNow();
             if(now<next)return Problem(url,"Request limit",$"Try again in {Math.Ceiling((next-now).TotalSeconds)} seconds.",status:429);
@@ -62,10 +78,7 @@ internal sealed partial class BoardLookup(IHttpClientFactory clients,TimeProvide
                             return Problem(url,"Response format","Expected an HTML board page. Open the reference to check it.",code,hop);
                         stage="Read specifications";
                         var html=await response.Content.ReadAsStringAsync(token);
-                        var preview=Parse(url,html);
-                        if(preview.Fields.Count>0)return Results.Ok(preview);
-                        return Problem(url,stage,html.Length==0?"The page was empty.":
-                            "The page loaded but contained no recognized specification rows. Verify the revision or send the board link for review.",code,hop,422);
+                        return Preview(url,html,code,hop);
                     }
                     if(code is <300 or >=400)return Problem(url,stage,Advice(code.Value),code,hop);
                     if(hop==2)return Problem(url,"Redirect","The two-redirect limit was reached. Paste the final board page instead.",code,hop);

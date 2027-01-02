@@ -234,6 +234,7 @@ dialog.photo-viewer[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
 .processor-fields .fields{grid-template-columns:repeat(3,minmax(0,1fr))}
 .processor-fields select{min-width:0;width:100%}
 .layout-block .spread{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.board-lookup .inline{flex-wrap:wrap}
 .board-lookup label,dd{white-space:pre-line; overflow-wrap:anywhere}
 @media(max-width:760px){
  .processor-fields .fields{grid-template-columns:1fr}

@@ -89,6 +89,10 @@ public partial class Program
             await ItemConditions.EnsureLists(db);
         }
         app.Use(async(ctx,next)=>{
+            // Allow for escaping HTML in JSON while bounding the body before model binding.
+            if(ctx.Request.Path.StartsWithSegments("/api/boards")&&
+               ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is {IsReadOnly:false} limit)
+                limit.MaxRequestBodySize=2*1024*1024;
             try{await next();}
             catch(BadHttpRequestException ex) when(!ctx.Response.HasStarted){ctx.Response.StatusCode=ex.StatusCode;}
             catch(InvalidDataException) when(!ctx.Response.HasStarted){ctx.Response.StatusCode=400;await ctx.Response.WriteAsync("Invalid upload.");}

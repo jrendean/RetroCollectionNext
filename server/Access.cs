@@ -185,7 +185,7 @@ public static class Access
             res.Headers.XContentTypeOptions="nosniff";
             res.Headers["Referrer-Policy"]="no-referrer";
             res.Headers["Permissions-Policy"]="camera=(self), microphone=(), geolocation=()";
-            res.Headers.ContentSecurityPolicy="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+            res.Headers.ContentSecurityPolicy=$"default-src 'self'; connect-src 'self' {BoardLookup.Root}; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
             if(req.Path=="/healthz" && req.Method=="GET"){res.StatusCode=200;return;}
             if(!string.Equals(req.Host.Host,host,StringComparison.OrdinalIgnoreCase) &&
                !string.Equals(req.Host.Host,azureHost,StringComparison.OrdinalIgnoreCase) &&

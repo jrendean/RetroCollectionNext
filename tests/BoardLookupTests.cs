@@ -45,6 +45,23 @@ public class BoardLookupTests
         """;
 
     [Fact]
+    public async Task Browser_pages_use_the_same_parser_without_downloading_or_trusting_links()
+    {
+        using var transport=new Pages();
+        var lookup=new BoardLookup(transport,TimeProvider.System);
+        var reply=await lookup.Fetch(new("example-board","<base href='https://example.invalid/'>"+Sample),default);
+        var preview=Assert.IsType<BoardPreview>(((IValueHttpResult)reply).Value);
+        Assert.Equal("https://theretroweb.com/motherboards/s/example-board",preview.Source);
+        Assert.Equal(BoardLookup.Parse(preview.Source,Sample).Fields,preview.Fields);
+        async Task<int?> Status(string slug,string html)=>
+            ((IStatusCodeHttpResult)await lookup.Fetch(new(slug,html),default)).StatusCode;
+        Assert.Equal(400,await Status("../other",Sample));
+        Assert.Equal(422,await Status("example-board",""));
+        Assert.Equal(413,await Status("example-board",new string('é',BoardLookup.PageLimit/2+1)));
+        Assert.Equal(0,transport.Count);
+    }
+
+    [Fact]
     public void Only_board_capabilities_are_proposed()
     {
         var result=BoardLookup.Parse("https://example.invalid/",Sample).Fields;
