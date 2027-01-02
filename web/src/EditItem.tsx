@@ -5,7 +5,7 @@ import {board,layouts,processorFields} from './boardValues'
 import {useDraft} from './navigation'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {Check,BookOpen,Plus,Trash2,Search} from 'lucide-react'
-import {attributes,initialCondition,change,isComponent,nameOf,modelName,type SharedModel,type Item,type Profile} from './catalog'
+import {attributes,retiredSpec,initialCondition,change,isComponent,nameOf,modelName,type SharedModel,type Item,type Profile} from './catalog'
 import {PhotoPicker} from './Photos'
 import {request,validate,type Shot} from './media'
 import {Review} from './Research'
@@ -125,7 +125,7 @@ export function EditItem({models:library,item,items,cancel,saved,lock}:Props){
  const different=common&&sharedFields(d)!==sharedFields(common.details)
  const publishing=different&&item.id&&common.id===item.modelId
  const fields:Record<string,string>={title:d.title,manufacturer:d.manufacturer,model:d.model,partNumber:d.partNumber,
-   revision:d.revision,itemType:form.itemType,...Object.fromEntries(Object.entries(d.specs).map(([k,v])=>['spec:'+k,v]))}
+   revision:d.revision,itemType:form.itemType,...Object.fromEntries(Object.entries(d.specs).filter(([k])=>!retiredSpec(form.itemType,k)).map(([k,v])=>['spec:'+k,v]))}
  function accept(k:string,v:string,ticket?:string){
    if(ticket)assisted.current.set(k==='sources'?v:k,{ticket,value:v})
    if(k==='sources')patch({sources:choices([...d.sources.split('\n'),v]).join('\n')})
@@ -264,7 +264,7 @@ export function Specifications({type,d,patch,items,generation,resetBoard,keyText
  for(const other of items){
    if(!type||other.itemType.toLowerCase()!==type.toLowerCase())continue
    for(const field of Object.keys(other.details.specs)){
-     if(library&&installed(type,field))continue
+     if(retiredSpec(type,field)||(library&&installed(type,field)))continue
      if(existing.size>=40||existing.has(field.toLowerCase()))continue
      known.push(field)
      existing.add(field.toLowerCase())
@@ -272,14 +272,14 @@ export function Specifications({type,d,patch,items,generation,resetBoard,keyText
  }
  const isBoard=type===board
  const grouped=[...layouts,...processorFields,'Memory banks','CPU family']
- const specFields=[...new Set([...known,...Object.keys(d.specs)])]
+ const specFields=[...new Set([...known,...Object.keys(d.specs)])].filter(k=>!retiredSpec(type,k))
 
  function spec(label:string,value:string){
    patch({specs:{...d.specs,[label]:value}})
  }
  function addSpec(){
    const label=key.trim()
-   if(!label||(library&&installed(type,label))||['__proto__','prototype','constructor'].includes(label)||[...specFields,...(isBoard?grouped:[])].some(k=>k.toLowerCase()===label.toLowerCase())){
+   if(!label||retiredSpec(type,label)||(library&&installed(type,label))||['__proto__','prototype','constructor'].includes(label)||[...specFields,...(isBoard?grouped:[])].some(k=>k.toLowerCase()===label.toLowerCase())){
      fail('Enter a new specification name.');return
    }
    spec(label,'');enter('');fail('')
