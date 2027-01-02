@@ -105,6 +105,7 @@ start(async(browser,base)=>{
     await click('Estimate cost locally')
     await click('Run simulation')
     await click('Use suggestion')
+    assert.equal(await page.getByText('Fictional example using sample board markings.',{exact:true}).count(),0)
     await click('Save details')
     await page.getByText('Details saved',{exact:true}).waitFor()
     const physicalName=await page.locator('h1').first().innerText()

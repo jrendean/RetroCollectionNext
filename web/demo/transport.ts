@@ -215,7 +215,7 @@ async function handle(db:Catalog,path:string,op:RequestInit){
   const field=(key:string)=>String(data.get(key)??'').trim()
   const body:Payload=typeof op.body==='string'?JSON.parse(op.body):{}
   if(path==='access')return {local:true,canExport:false}
-  if(path==='boards/lookup')return {source:'Sample board',fields:{'RAM sockets':'4 × 72-pin SIMM','Expansion slots':'3 × 16-bit ISA','CPU socket':'PGA168'}}
+  if(path==='boards/lookup')return {source:'Sample board',fields:{'RAM sockets':'4 × 30-pin SIMM\n2 × 72-pin SIMM','Expansion slots':'3 × 16-bit ISA','CPU socket':'Socket 7'}}
   if(path==='models')return models(db)
   if(route==='models'&&id){
     const model=db.models.find(m=>m.id===id)

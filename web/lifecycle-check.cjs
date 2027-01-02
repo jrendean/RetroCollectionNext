@@ -33,17 +33,17 @@ async function check(){
    const edit=(row,patch,shared)=>api.put(item(row),{headers:version(row),data:{...row,details:{...row.details,...patch},shared}})
    // Different installed configurations share only their factory specifications.
    const ramField='Configured RAM (built-in)'
-   const unit=await createItem('Sample portable','P1',null,'Laptop',{RAM:'8 MB',[ramField]:'16 MB'})
+   const unit=await createItem('Sample portable','P1',null,'Laptop',{'Stock CPU Speed':'4 MHz','Configured CPU Speed':'8 MHz',RAM:'8 MB',[ramField]:'16 MB'})
    const laptop=await status(await api.post(item(unit)+'/model',{headers:version(unit),data:{}}),200)
    const originalModel=(await library()).find(m=>m.id===laptop.modelId)
    assert.equal(originalModel.details.specs[ramField],undefined)
-   const twin=await createItem('Second portable','P2',originalModel,'Laptop',{RAM:'8 MB',[ramField]:'32 MB'})
+   const twin=await createItem('Second portable','P2',originalModel,'Laptop',{'Stock CPU Speed':'4 MHz','Configured CPU Speed':'8 MHz',RAM:'8 MB',[ramField]:'32 MB'})
    const modelPath='/api/models/'+originalModel.id
    const before={version:originalModel.version,expectedCopies:1}
    await status(await api.delete(modelPath,{data:before}),409)
    const freshModel=(await library()).find(m=>m.id===laptop.modelId)
    const confirmation={version:freshModel.version,expectedCopies:2}
-   const rename={...freshModel.details,model:'Revised portable',specs:{RAM:'12 MB'}}
+   const rename={...freshModel.details,model:'Revised portable',specs:{'Stock CPU Speed':'4 MHz',RAM:'12 MB'}}
    await status(await api.put(modelPath,{data:{...confirmation,details:{...rename,model:''}}}),400)
    await status(await api.put(modelPath,{data:{...confirmation,details:{...rename,specs:{[ramField]:'16 MB'}}}}),400)
    await status(await api.put(modelPath,{data:{...confirmation,details:rename}}),204)
@@ -54,7 +54,7 @@ async function check(){
    assert.equal(firstCopy.details.model,rename.model)
    assert.equal(firstCopy.details.serial,'P1')
    assert.equal((await read(twin)).details.specs[ramField],'32 MB')
-   const personal=await status(await edit(firstCopy,{specs:{RAM:'12 MB',[ramField]:'64 MB'}}),200)
+   const personal=await status(await edit(firstCopy,{specs:{'Stock CPU Speed':'4 MHz','Configured CPU Speed':'8 MHz',RAM:'12 MB',[ramField]:'64 MB'}}),200)
    assert.equal((await read(twin)).details.specs[ramField],'32 MB')
    await status(await api.delete(modelPath,{data:{...confirmation,version:updatedTemplate.version}}),204)
    assert.equal((await read(personal)).modelId,null)
@@ -62,6 +62,14 @@ async function check(){
    assert.equal((await read(twin)).details.specs.RAM,'12 MB')
    assert.equal((await read(twin)).photos.length,1)
    assert(!(await library()).some(m=>m.id===laptop.modelId))
+   const blankCopy=await createItem('Empty template source','P3')
+   const linkedOnce=await status(await api.post(item(blankCopy)+'/model',{headers:version(blankCopy),data:{}}),200)
+   const unlinkedCopy=await status(await edit(linkedOnce,{},{id:null}),200)
+   const empty=(await library()).find(m=>m.id===linkedOnce.modelId)
+   assert.equal(empty.copies,0)
+   await status(await api.delete('/api/models/'+empty.id,{data:{version:empty.version,expectedCopies:0}}),204)
+   assert(!(await library()).some(m=>m.id===empty.id))
+   assert.equal((await read(unlinkedCopy)).details.serial,'P3')
    // Retained values under the original RAM key must still be editable after unlink.
    const reattached=await status(await api.post(item(personal)+'/model',{headers:version(await read(personal)),data:{}}),200)
 
@@ -259,12 +267,19 @@ async function check(){
      await menu('Shared models')
      await page.getByLabel('Search models').fill(rename.model)
      await page.locator('.copy-link[data-item-id="'+personal.id+'"]').first().click()
+     const info=page.locator('dl').filter({hasText:'64 MB'})
+     await info.first().waitFor()
+     assert(!(await info.first().innerText()).includes('12 MB'))
+     assert.equal(await page.getByText('Stock CPU Speed',{exact:true}).count(),0)
+     assert.equal(await page.getByText('4 MHz',{exact:true}).count(),0)
+     await page.locator('dd').getByText('8 MHz',{exact:true}).or(page.locator('dd').filter({hasText:/^8 MHz$/})).first().waitFor()
      await click('Edit details')
      assert.equal(await page.getByLabel('Stock RAM (built-in)',{exact:true}).inputValue(),'12 MB')
      assert.equal(await page.getByLabel(ramField,{exact:true}).inputValue(),'64 MB')
      assert.equal(await page.getByLabel('RAM',{exact:true}).count(),0)
      await fits()
      await click('Cancel')
+     await page.getByRole('button',{name:'Edit details',exact:true}).waitFor()
      assert.equal((await read(reattached)).details.specs.RAM,'12 MB')
      await ctx.close()
    }

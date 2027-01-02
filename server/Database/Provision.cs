@@ -6,6 +6,8 @@ using Azure.Core;
 // One-time local operator command. The App Service identity cannot create tables or grant access.
 internal static class Provision
 {
+    internal const string LibraryAccess="GRANT SELECT,INSERT,UPDATE,DELETE ON dbo.SharedModels TO retro_capture;";
+
     public static async Task Apply(string server,Guid? identity,string catalog)
     {
         if(!server.EndsWith(".database.windows.net",StringComparison.OrdinalIgnoreCase)
@@ -24,9 +26,9 @@ internal static class Provision
         if(identity==null){
             await db.Database.ExecuteSqlRawAsync("""
                 IF DATABASE_PRINCIPAL_ID('retro_capture') IS NULL THROW 51020,'Verify the runtime identity.',1;
-                GRANT SELECT,INSERT,UPDATE ON dbo.SharedModels TO retro_capture;
                 GRANT SELECT,INSERT,UPDATE,DELETE ON dbo.DropdownValues TO retro_capture;
                 """);
+            await db.Database.ExecuteSqlRawAsync(LibraryAccess);
             Console.WriteLine("Catalog upgrade access verified.");
             return;
         }
@@ -42,10 +44,10 @@ internal static class Provision
             GRANT SELECT,INSERT,UPDATE,DELETE ON dbo.Drafts TO retro_capture;
             GRANT SELECT,INSERT,DELETE ON dbo.Movements TO retro_capture;
             GRANT SELECT,INSERT,UPDATE ON dbo.ResearchRuns TO retro_capture;
-            GRANT SELECT,INSERT,UPDATE ON dbo.SharedModels TO retro_capture;
             GRANT SELECT,INSERT,UPDATE,DELETE ON dbo.DropdownValues TO retro_capture;
             GRANT SELECT ON dbo.CatalogVersions TO retro_capture;
             """);
+        await db.Database.ExecuteSqlRawAsync(LibraryAccess);
         await tx.CommitAsync();
         Console.WriteLine("Schema verified. Application granted catalog data access.");
     }

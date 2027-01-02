@@ -60,10 +60,10 @@ public sealed class SharedModel
     static async Task<IResult> Manage(Guid id,[Microsoft.AspNetCore.Mvc.FromBody] LibraryChange input,Catalog db,HttpRequest request)
     {
         var model=await db.SharedModels.FindAsync(id);
-        if(model==null)return Results.NotFound();
-        if(input.Version!=Convert.ToHexString(model.Revision))return Inventory.Stale();
+        if(model==null)return Results.Conflict("The shared model has already been removed. Refresh the library.");
+        if(input.Version!=Convert.ToHexString(model.Revision))return Results.Conflict("The shared model changed. Reopen Shared models before confirming.");
         var copies=await db.Drafts.IgnoreQueryFilters().Where(x=>x.ModelId==id).ToListAsync();
-        if(copies.Count!=input.ExpectedCopies)return Inventory.Stale();
+        if(copies.Count!=input.ExpectedCopies)return Results.Conflict("Linked copies changed. Reopen Shared models to review them.");
         if(HttpMethods.IsDelete(request.Method)){
             foreach(var row in copies){
                 row.ModelId=null;
@@ -78,6 +78,11 @@ public sealed class SharedModel
         }
         try{await db.SaveChangesAsync();}
         catch(DbUpdateConcurrencyException){return Inventory.Stale();}
+        catch(DbUpdateException e)when(e.InnerException is Microsoft.Data.SqlClient.SqlException {Number:229}){
+            return Results.Conflict(HttpMethods.IsDelete(request.Method)?
+                "SQL denied shared model deletion (229). The owner can check DELETE permission on dbo.SharedModels. The template and linked items are unchanged.":
+                "SQL denied the shared model edit (229). The owner can check shared model update permissions. No changes were saved.");
+        }
         return Results.NoContent();
     }
 

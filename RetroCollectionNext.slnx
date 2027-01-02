@@ -116,6 +116,7 @@
     <File Path="web/src/media.ts" />
     <File Path="web/src/navigation.ts" />
     <File Path="web/src/style.css" />
+    <File Path="web/src/suggestions.ts" />
     <File Path="web/src/transport.ts" />
   </Folder>
 </Solution>
